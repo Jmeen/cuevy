@@ -17,7 +17,10 @@ class FakeBackend:
         self.translation = "번역문"
         self.track_reply = "{}"
         self.wrapup_reply = "{}"
+        self.brief_reply = "{}"
+        self.page_text = "(없음)"
         self.completions = []
+        self.pdf_reads = 0
 
     async def stream(self, prompt, max_tokens):
         import asyncio
@@ -31,7 +34,14 @@ class FakeBackend:
         self.completions.append(prompt)
         if "[번역할 발화]" in prompt:
             return self.translation
+        if "\n[덱]\n" in prompt:
+            return self.brief_reply
         return self.wrapup_reply if "[전체 대화]" in prompt else self.track_reply
+
+    async def read_pdf(self, pdf, prompt, max_tokens):
+        assert pdf.startswith(b"%PDF")
+        self.pdf_reads += 1
+        return self.page_text
 
     def live_token(self, config):
         self.live_config = config

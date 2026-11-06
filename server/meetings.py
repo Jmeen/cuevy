@@ -15,7 +15,7 @@ class NotFound(LookupError):
 
 
 def create(account_id, customer="", title="", language="ko", translate=False, coaching=True,
-           deck_ids=(), notice_ok=False, goals=(), planned_minutes=60):
+           deck_ids=(), notice_ok=False, goals=(), planned_minutes=60, calendar_event_id=""):
     if not notice_ok:
         raise ValueError("참석자에게 큐비 사용을 알렸는지 확인해 주세요.")
     if language not in settings.LANGUAGE_CODES:
@@ -28,10 +28,12 @@ def create(account_id, customer="", title="", language="ko", translate=False, co
         decks = [deck for deck in deck_ids if deck in known]
         connection.execute(
             "INSERT INTO meetings(id, customer, title, language, translate, coaching, deck_ids, started, status,"
-            " planned_minutes) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            " planned_minutes, calendar_event_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (meeting_id, customer[:200], title[:200], language, int(bool(translate) and language != "ko"),
-             int(bool(coaching)), json.dumps(decks), now, "live", max(5, min(int(planned_minutes), 480))))
+             int(bool(coaching)), json.dumps(decks), now, "live", max(5, min(int(planned_minutes), 480)),
+             str(calendar_event_id)[:200]))
         answer_tracking.create(connection, meeting_id, items)
+        answer_tracking.create_keypoints(connection, meeting_id, decks)
     with db.control() as connection:
         connection.execute("INSERT INTO notice_acceptances(account, meeting, version, at) VALUES (?,?,?,?)",
                            (account_id, meeting_id, NOTICE_VERSION, now))
@@ -92,14 +94,14 @@ def snapshot(account_id, meeting_id):
         card["lines"], card["pages"] = json.loads(card["lines"]), json.loads(card["pages"])
     goals = answer_tracking.load(account_id, meeting_id)
     return {"meeting": meeting, "turns": turns, "cards": cards, "notes": notes, "goals": goals,
-            "gauge": answer_tracking.gauge(goals)}
+            "gauge": answer_tracking.gauge(goals), "keypoints": answer_tracking.load_keypoints(account_id, meeting_id)}
 
 
 def delete(account_id, meeting_id):
     get(account_id, meeting_id)
     with db.account(account_id) as connection:
         connection.execute("BEGIN")
-        for table in ("turns", "cards", "notes", "events", "goals"):
+        for table in ("turns", "cards", "notes", "events", "goals", "keypoints"):
             connection.execute(f"DELETE FROM {table} WHERE meeting = ?", (meeting_id,))
         connection.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
         connection.execute("COMMIT")

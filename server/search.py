@@ -39,7 +39,9 @@ class Index:
     def __init__(self, docs):
         """``docs``: list of dicts with ``text``; returned as they are."""
         self.docs = docs
-        self.terms = [Counter(tokens(doc["text"])) for doc in docs]
+        # A page is found by its text and by the questions the deck brief expects it to answer
+        # (02 7.2: the bridge when a customer says it in other words).
+        self.terms = [Counter(tokens(doc["text"] + " " + " ".join(doc.get("questions", ())))) for doc in docs]
         self.lengths = [sum(counts.values()) for counts in self.terms]
         self.average = (sum(self.lengths) / len(self.lengths)) if self.lengths else 0.0
         frequency = Counter()

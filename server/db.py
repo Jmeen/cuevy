@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS goals(meeting TEXT NOT NULL, id TEXT NOT NULL, positi
     quote TEXT NOT NULL DEFAULT '', asked_seq INTEGER, user_edited INTEGER NOT NULL DEFAULT 0,
     final INTEGER NOT NULL DEFAULT 0, next_question TEXT NOT NULL DEFAULT '', updated REAL,
     PRIMARY KEY(meeting, id));
+CREATE TABLE IF NOT EXISTS keypoints(meeting TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+    text TEXT NOT NULL, page TEXT NOT NULL DEFAULT '', covered_seq INTEGER, quote TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(meeting, id));
 CREATE TABLE IF NOT EXISTS events(meeting TEXT, name TEXT NOT NULL, value REAL, at REAL NOT NULL);
 """
 
@@ -58,7 +61,9 @@ def _open(path, schema):
 
 
 ADDED_COLUMNS = {"cards": [("follow", "TEXT NOT NULL DEFAULT ''"), ("refused", "TEXT NOT NULL DEFAULT ''")],
-                 "meetings": [("planned_minutes", "INTEGER NOT NULL DEFAULT 60")]}
+                 "meetings": [("planned_minutes", "INTEGER NOT NULL DEFAULT 60"),
+                              ("calendar_event_id", "TEXT NOT NULL DEFAULT ''")],
+                 "decks": [("brief", "TEXT NOT NULL DEFAULT ''")]}
 
 
 def _add_columns(connection):
@@ -95,6 +100,13 @@ def account(account_id):
         yield connection
     finally:
         connection.close()
+
+
+def account_file(account_id, name):
+    """A file of the account kept next to its database (the calendar token). Only fixed names."""
+    if name not in {"calendar_token.json"}:
+        raise ValueError("unknown account file")
+    return account_dir(account_id) / name
 
 
 def rows(cursor):

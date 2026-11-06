@@ -3,7 +3,15 @@
 대면 미팅에서 켜 두는 웹 코파일럿. 실시간 전사·번역, 덱 기반 답변, 다음 질문 추천, 목표 답변 달성률.
 설계는 [`docs/01-product.md`](docs/01-product.md), [`docs/02-architecture.md`](docs/02-architecture.md)이고 원본은 이전 저장소 `SSG/docs/rebuild/`에 있다.
 
-## 지금 단계: S2 달성률·추천 (코드 완료, 측정 전)
+## 지금 단계: S3 홈·워밍업 (코드 완료)
+
+S3에서 붙은 것: 덱을 올리면 뒤에서 글 없는 쪽을 Gemini가 읽고(`page_read`, 쪽 상태 본문·AI가 읽음·읽지 못함·빈 쪽) 브리프(키포인트 3~5개와 원문 인용 검증, 예상 질문, 이 제품 특유의 목표 제안)를 만든다. 예상 질문은 덱 검색의 다리로도 쓴다. 목표 항목은 같은 고객사 지난 미팅의 미달성 → 브리프 제안 → 기본 세트 순으로 채워진다. 미팅 보드에 키포인트 전달 칩. Google 캘린더(읽기 전용)에서 일정을 고르면 고객사·시간이 채워진다.
+
+캘린더를 켜려면 Google Cloud의 "웹 애플리케이션" OAuth 클라이언트가 필요하다. 승인된 리디렉션 URI에 `{CUEVY_PUBLIC_URL}/v1/calendar/callback`(개발: `http://localhost:8791/v1/calendar/callback`)을 넣고 `.env`에 `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `CUEVY_PUBLIC_URL`을 둔다. 없으면 캘린더 칸이 "설정되지 않음"으로 남고 나머지는 그대로 돈다.
+
+덱 준비 실측: `python eval/measure/brief_check.py 덱.pdf …`
+
+## 이전 단계: S2 달성률·추천
 
 | 된 것 | 아직 |
 | --- | --- |

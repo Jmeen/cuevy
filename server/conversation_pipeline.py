@@ -176,7 +176,8 @@ async def receive_turn(account_id, meeting_id, seq, text, t_start, t_end, rms_db
 
 async def _publish_board(account_id, meeting_id, goals=None):
     goals = goals if goals is not None else answer_tracking.load(account_id, meeting_id)
-    await hub.publish((account_id, meeting_id), "board", {"goals": goals, "gauge": answer_tracking.gauge(goals)})
+    await hub.publish((account_id, meeting_id), "board", {"goals": goals, "gauge": answer_tracking.gauge(goals),
+                                                          "keypoints": answer_tracking.load_keypoints(account_id, meeting_id)})
 
 
 async def goals_edited(account_id, meeting_id):
@@ -230,32 +231,19 @@ async def _track(account_id, meeting_id, state):
         return
     if not meeting["coaching"]:
         return
-    with db.account(account_id) as connection:
-        new = db.rows(connection.execute("SELECT seq, t_start, text, tags, translation FROM turns WHERE meeting = ? AND seq > ?"
-                                         " ORDER BY seq", (meeting_id, state.tracked_seq)))
-        if not new:
-            return
-        window = db.rows(connection.execute(
-            "SELECT seq, t_start, text, tags, translation FROM turns WHERE meeting = ? AND seq <= ? AND t_start >= ? ORDER BY seq",
-            (meeting_id, state.tracked_seq, new[0]["t_start"] - settings.TRACK_OVERLAP_S))) + new
     state.tracking, state.last_track = True, now
     state.track_times.append(now)
-    started = time.monotonic()
     try:
+        result = await answer_tracking.track_once(account_id, meeting_id, state.tracked_seq)
+        if result is None:
+            return
+        state.tracked_seq = result["seq"]
         goals = answer_tracking.load(account_id, meeting_id)
-        reply = answer_tracking.parse(await llm.complete(tasks.track(goals, window, new[0]["seq"]), 800))
-        state.tracked_seq = new[-1]["seq"]
-        changed, dropped = answer_tracking.apply(account_id, meeting_id, reply.get("goals"), window)
-        events.record(account_id, meeting_id, "track_s", time.monotonic() - started)
-        if dropped:
-            for reason in dropped:  # by reason, to see which check refuses (e.g. track_dropped_echoed_number)
-                events.record(account_id, meeting_id, f"track_dropped_{reason}", 1)
-        goals = answer_tracking.load(account_id, meeting_id)
-        if changed:
+        if result["changed"]:
             await _publish_board(account_id, meeting_id, goals)
         if state.coach.settle(goals):
             await hub.publish((account_id, meeting_id), "suggest", {})
-        offered = state.coach.offer(reply.get("next"), goals, time.time())
+        offered = state.coach.offer(result["next"], goals, time.time())
         if offered:
             await hub.publish((account_id, meeting_id), "suggest", offered)
     except Exception:  # noqa: BLE001 - the board keeps its last state; the next call tries again
@@ -277,26 +265,12 @@ def finish(account_id, meeting_id):
 
 
 async def wrapup(account_id, meeting_id):
-    meeting = meetings.get(account_id, meeting_id)
-    if not meeting["coaching"]:
+    if not meetings.get(account_id, meeting_id)["coaching"]:
         return False  # a lite meeting makes its result only on request (S4)
-    goals = answer_tracking.load(account_id, meeting_id)
-    with db.account(account_id) as connection:
-        turns = db.rows(connection.execute("SELECT seq, t_start, text, tags, translation FROM turns WHERE meeting = ? ORDER BY seq",
-                                           (meeting_id,)))
-    if not goals or not turns:
-        return False
-    started = time.monotonic()
-    try:
-        reply = answer_tracking.parse(await llm.complete(tasks.wrapup(goals, turns), 1500))
-    except Exception:  # noqa: BLE001 - the meeting's own judgement stays
-        events.record(account_id, meeting_id, "wrapup_failed", 1)
-        return False
-    answer_tracking.apply(account_id, meeting_id, reply.get("goals"), turns, final=True)
-    answer_tracking.store_next_questions(account_id, meeting_id, reply.get("next_questions"))
-    events.record(account_id, meeting_id, "wrapup_s", time.monotonic() - started)
-    await _publish_board(account_id, meeting_id)
-    return True
+    if await answer_tracking.wrapup(account_id, meeting_id):
+        await _publish_board(account_id, meeting_id)
+        return True
+    return False
 
 
 async def ask(account_id, meeting_id, seq):

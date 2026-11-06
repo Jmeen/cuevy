@@ -12,12 +12,12 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from server import conversation_pipeline as pipeline
-from server import answer_tracking, db, deck, events, meetings, settings, tokens
+from server import answer_tracking, calendar, db, deck, events, meetings, settings, tokens, training
 
 HEARTBEAT_S = 15
 
@@ -69,6 +69,7 @@ class NewMeeting(Strict):
     translate: bool = False
     coaching: bool = True
     deck_ids: list[str] = Field(default_factory=list, max_length=10)
+    calendar_event_id: str = Field(default="", max_length=200)
     notice_ok: bool = False
 
 
@@ -160,6 +161,54 @@ def me(account_id: str = Depends(account)):
     return {"account": account_id}
 
 
+CALENDAR_STATE_COOKIE = "cuevy_calendar_state"
+
+
+@app.get("/v1/calendar")
+async def calendar_events(account_id: str = Depends(account)):
+    """Whether the calendar can be and is connected, and the coming events when it is."""
+    if not calendar.configured():
+        return {"configured": False, "connected": False, "events": None}
+    try:
+        events_ = await asyncio.to_thread(calendar.upcoming, account_id)
+    except calendar.CalendarError as exc:
+        return {"configured": True, "connected": True, "events": None, "error": str(exc)}
+    return {"configured": True, "connected": events_ is not None, "events": events_}
+
+
+@app.get("/v1/calendar/connect")
+def calendar_connect(account_id: str = Depends(account)):
+    if not calendar.configured():
+        raise HTTPException(404, "이 서버에는 캘린더 연결이 설정되지 않았어요.")
+    url, state = calendar.start()
+    response = RedirectResponse(url, status_code=302)
+    response.set_cookie(CALENDAR_STATE_COOKIE, state, httponly=True, secure=True, samesite="lax", max_age=600)
+    return response
+
+
+@app.get("/v1/calendar/callback")
+async def calendar_callback(request: Request, code: str = "", state: str = "", error: str = "",
+                            account_id: str = Depends(account)):
+    """Google sends the browser back here. The state must be the one this browser was given."""
+    expected = request.cookies.get(CALENDAR_STATE_COOKIE, "")
+    if error or not code or not expected or not secrets.compare_digest(expected, state):
+        outcome = "calendar=denied"
+    else:
+        try:
+            await asyncio.to_thread(calendar.finish, account_id, code)
+            outcome = "calendar=connected"
+        except calendar.CalendarError:
+            outcome = "calendar=failed"
+    response = RedirectResponse(f"/?{outcome}", status_code=302)
+    response.delete_cookie(CALENDAR_STATE_COOKIE)
+    return response
+
+
+@app.post("/v1/calendar/disconnect", status_code=204)
+async def calendar_disconnect(account_id: str = Depends(account)):
+    await asyncio.to_thread(calendar.disconnect, account_id)
+
+
 @app.put("/v1/decks")
 async def upload_deck(request: Request, name: str = "deck.pdf", account_id: str = Depends(account)):
     declared = request.headers.get("content-length", "")
@@ -170,8 +219,15 @@ async def upload_deck(request: Request, name: str = "deck.pdf", account_id: str 
         data += piece
         if len(data) > settings.MAX_DECK_BYTES:
             raise deck.DeckError("50MB 이하 파일만 올릴 수 있어요.")
-    deck_id = await asyncio.to_thread(deck.add, account_id, name, bytes(data))
+    deck_id, new = await asyncio.to_thread(deck.add, account_id, name, bytes(data))
+    if new:  # page_read and the brief run after the answer; the page shows "읽는 중" meanwhile
+        task = asyncio.get_running_loop().create_task(training.prepare(account_id, deck_id, bytes(data)))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
     return {"id": deck_id}
+
+
+_background = set()
 
 
 @app.get("/v1/decks/{deck_id}/file")
@@ -197,6 +253,13 @@ def delete_deck(deck_id: str, account_id: str = Depends(account)):
 def default_goals(account_id: str = Depends(account)):
     """The set a meeting gets when no goals are given (01 2.1), to start the editor from."""
     return answer_tracking.normalize_goals([])
+
+
+@app.get("/v1/goals/suggested")
+def suggested_goals(customer: str = "", decks: str = "", account_id: str = Depends(account)):
+    """Goals to start the editor from: last meeting's unanswered ones with this customer, the
+    brief's, then the default set."""
+    return training.suggested_goals(account_id, customer[:200], [d for d in decks.split(",") if d][:10])
 
 
 @app.post("/v1/meetings")

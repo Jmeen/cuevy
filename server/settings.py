@@ -38,6 +38,17 @@ MAX_PAGES = 120
 MAX_DOC_CHARS = 200_000
 THIN_PAGE_CHARS = 50              # a page with less text than this is "thin"
 THIN_WARN_RATIO = 0.3             # warn when more than this share of pages is thin
+PAGE_READ_AT_ONCE = 4             # thin pages read by the model at the same time (02 7.1)
+BRIEF_PAGE_CHARS = 1500           # of each page given to deck_brief
+BRIEF_TOTAL_CHARS = 40_000
+KEYPOINTS_MAX, QUESTIONS_MAX, GOAL_SUGGESTIONS_MAX = 5, 10, 3
+
+# Google Calendar, read only (02 4.3, 01 2.1): an OAuth client of type "Web application" whose
+# redirect URI is PUBLIC_URL + /v1/calendar/callback. Without one the calendar is simply off.
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
+PUBLIC_URL = os.environ.get("CUEVY_PUBLIC_URL", "http://localhost:8791").rstrip("/")
+CALENDAR_DAYS = 7
 
 # Search (02 7.2)
 WHOLE_CONTEXT_TOKENS = 6000       # knowledge this small goes into every answer whole

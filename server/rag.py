@@ -76,6 +76,9 @@ class Card:
                 self.refused = claim
                 return await self.end("none", "grounding")
             for text in [self.held, value] if self.held else [value]:
+                if self.page.get("source") == "ai" and re.search(r"\d", text):
+                    # A number the model read off a picture is not shown as an answer (02 5.2).
+                    text = f"수치는 {self.page['label']}에서 확인해 주세요."
                 self.answer_lines.append(text)
                 await self.publish("card_line", {"id": self.id, "kind": "answer", "text": text})
             self.held = ""

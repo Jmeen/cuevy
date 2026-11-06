@@ -2,6 +2,7 @@
 // goal with its state and one-line summary, "질문함" once the seller asked it, and the goal the
 // suggested question is for. Correcting is a side path: tapping the mark moves the state on
 // (the person's word is kept from then on); tapping the summary shows the turn it came from.
+// Under the goals, the deck's keypoints: covered once the talk touched them, whoever spoke.
 
 import { api, element } from './api.js';
 
@@ -15,12 +16,14 @@ export class BoardView {
     this.meetingId = meetingId;
     this.onJump = onJump;
     this.goals = [];
+    this.keypoints = [];
     this.gauge = { secured: 0, total: 0, percent: 0 };
     this.suggested = null;
   }
 
-  update({ goals, gauge }) {
+  update({ goals, gauge, keypoints }) {
     this.goals = goals || [];
+    if (keypoints) this.keypoints = keypoints;
     this.gauge = gauge || this.gauge;
     this.render();
   }
@@ -43,7 +46,7 @@ export class BoardView {
     const partial = this.goals.filter((goal) => goal.status === 'partial').length;
     const partialWidth = total ? Math.round((100 * partial) / total) : 0;
     const final = this.goals.some((goal) => goal.final);
-    this.root.replaceChildren(
+    this.root.replaceChildren(...[  // replaceChildren() would print a missing part as "null"
       element('h2', {}, '목표 답변', final ? element('span', { class: 'muted small' }, ' · 최종') : null),
       element('div', { class: 'gauge', role: 'img', 'aria-label': `${total}개 중 ${secured}개 확보, ${percent}%` },
         element('div', { class: 'gauge-fill', style: `width:${percent}%` }),
@@ -51,7 +54,13 @@ export class BoardView {
       element('p', { class: 'gauge-text' }, element('strong', {}, `${percent}%`), ` ${secured}/${total} 확보`,
         partial ? element('span', { class: 'muted' }, ` · 일부 ${partial}`) : null),
       element('ul', { class: 'goals' }, this.goals.map((goal) => this.item(goal))),
-    );
+      this.keypoints.length ? element('div', { class: 'keypoints' },
+        element('h3', {}, '키포인트 전달 ', element('span', { class: 'muted small' }, '(대화에서 다뤄짐)')),
+        element('div', { class: 'chips' }, this.keypoints.map((point) => element('button', {
+          type: 'button', class: `chip${point.covered_seq ? ' covered' : ''}`, title: point.quote ? `“${point.quote}”` : point.page,
+          onclick: () => point.covered_seq && this.onJump(point.covered_seq),
+        }, `${point.covered_seq ? '☑' : '☐'} ${point.text}`)))) : null,
+    ].filter(Boolean));
   }
 
   item(goal) {

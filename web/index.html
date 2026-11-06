@@ -20,12 +20,18 @@
   <section id="home" class="screen" hidden>
     <header class="topbar"><h1>큐비</h1></header>
     <div class="home-grid">
+      <div class="stack">
+      <article class="panel">
+        <h2>다가오는 미팅</h2>
+        <div id="calendar"></div>
+      </article>
       <article class="panel">
         <h2>세일즈 덱</h2>
         <p class="muted small">PDF만 올려요. PowerPoint·Keynote는 PDF로 내보내세요.</p>
         <label class="button">PDF 올리기 <input id="deck-file" type="file" accept="application/pdf,.pdf" hidden></label>
         <ul id="deck-list" class="deck-list"></ul>
       </article>
+      </div>
       <article class="panel">
         <h2>새 미팅</h2>
         <form id="meeting-form" class="stack">

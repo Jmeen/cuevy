@@ -71,31 +71,71 @@ TRACK_RULES = (
     "\n[새 대화]에서 상태가 바뀐 목표 항목만 낸다. status는 partial(일부 답함) 또는 secured(완료 조건을 채움)다. "
     "그리고 판매자가 지금 던지면 좋을 질문 1개를 next로 낸다: 아직 secured가 아닌 항목 중 대화 흐름에 이어지는 것, "
     "partial이면 구체적인 답을 끌어내는 꼬리 질문을 우선한다. 질문은 35자 이내 한국어 존댓말이다. 낼 것이 없으면 next는 null이다.\n"
+    "또 [키포인트] 중 [새 대화]에서 처음 다뤄진 것을 keypoints로 낸다. 누가 말했는지는 따지지 않는다. "
+    "seq와 그 턴 원문 일부를 quote로 그대로 옮긴다.\n"
     "출력은 JSON 하나만 쓴다:\n"
     '{"goals":[{"id":"…","status":"partial|secured","summary":"…","seq":0,"quote":"…"}],'
-    '"next":{"goal":"…","question":"…"}}\n')
+    '"keypoints":[{"id":"…","seq":0,"quote":"…"}],"next":{"goal":"…","question":"…"}}\n')
 
 
-def track(goals, turns, new_from_seq):
+def _keypoint_lines(keypoints):
+    return "\n".join(f"- id={item['id']} | {item['text']}" for item in keypoints if not item.get("covered_seq")) or "(없음)"
+
+
+def track(goals, turns, new_from_seq, keypoints=()):
     """``turns`` include the overlap before ``new_from_seq``, sent as context."""
     earlier = "\n".join(turn_line(turn) for turn in turns if turn["seq"] < new_from_seq) or "(없음)"
     new = "\n".join(turn_line(turn) for turn in turns if turn["seq"] >= new_from_seq) or "(없음)"
-    return TRACK_RULES + f"\n[목표 항목]\n{_goal_lines(goals)}\n\n[앞 대화]\n{earlier}\n\n[새 대화]\n{new}\n"
+    return (TRACK_RULES + f"\n[목표 항목]\n{_goal_lines(goals)}\n\n[키포인트]\n{_keypoint_lines(keypoints)}\n\n"
+            f"[앞 대화]\n{earlier}\n\n[새 대화]\n{new}\n")
 
 
 WRAPUP_RULES = (
     "너는 끝난 대면 영업 미팅의 전체 대화를 보고 목표 항목마다 고객의 답을 최종 판정한다. "
     + SPEAKER_RULE + EVIDENCE_RULES + DATA_RULE +
     "\n미팅 중 판정(지금 상태)이 놓치거나 틀린 것을 고친다. 답이 없는 항목은 goals에 넣지 않는다. "
-    "secured가 아닌 항목마다 다음 미팅에서 물을 질문 1개를 next_questions에 쓴다(35자 이내).\n"
+    "secured가 아닌 항목마다 다음 미팅에서 물을 질문 1개를 next_questions에 쓴다(35자 이내). "
+    "[키포인트] 중 대화에서 다뤄진 것은 keypoints로 낸다(누가 말했는지는 따지지 않는다).\n"
     "출력은 JSON 하나만 쓴다:\n"
     '{"goals":[{"id":"…","status":"partial|secured","summary":"…","seq":0,"quote":"…"}],'
-    '"next_questions":[{"goal":"…","question":"…"}]}\n')
+    '"keypoints":[{"id":"…","seq":0,"quote":"…"}],"next_questions":[{"goal":"…","question":"…"}]}\n')
 
 
-def wrapup(goals, turns):
+def wrapup(goals, turns, keypoints=()):
     dialogue = "\n".join(turn_line(turn) for turn in turns) or "(없음)"
-    return WRAPUP_RULES + f"\n[목표 항목]\n{_goal_lines(goals)}\n\n[전체 대화]\n{dialogue}\n"
+    return (WRAPUP_RULES + f"\n[목표 항목]\n{_goal_lines(goals)}\n\n[키포인트]\n{_keypoint_lines(keypoints)}\n\n"
+            f"[전체 대화]\n{dialogue}\n")
+
+
+PAGE_READ = (
+    "이 PDF 한 쪽에 있는 글과 표를 그대로 옮겨 적어라. 고치거나 요약하거나 설명을 보태지 않는다. "
+    "표는 한 행을 한 줄로, 칸은 ' | '로 나눈다. 그림 안의 글자도 옮긴다. 글자가 하나도 없으면 (없음)만 쓴다. "
+    + DATA_RULE)
+
+BRIEF_RULES = (
+    "너는 대면 영업 미팅 전에 판매자가 덱을 빨리 익히게 돕는다. 아래 [덱]의 쪽들만 근거로 쓴다. "
+    + DATA_RULE +
+    "\n1. keypoints: 판매자가 미팅에서 꼭 전달할 핵심 3~5개. text는 40자 이내 한국어, page는 쪽 번호, "
+    "quote는 그 쪽 원문에서 고치지 않고 그대로 옮긴 한 구절이다.\n"
+    "2. questions: 고객이 물을 법한 질문 5~10개. 덱에 답이 있으면 page에 그 쪽 번호, 없으면 null.\n"
+    "3. goals: 이 덱의 제품을 팔 때 고객에게서 받아야 할 답 0~3개. 예산·도입 시기·결정 과정·현재 도구·가장 큰 문제는 "
+    "이미 기본 항목이므로 빼고, 이 제품에 특유한 것(예: 연동해야 할 시스템, 보안 심사 요건)만 쓴다. "
+    "label은 10자 이내, question은 판매자가 물을 35자 이내 존댓말 질문, done_when은 무엇을 들으면 확보인지 한 줄이다.\n"
+    "출력은 JSON 하나만 쓴다:\n"
+    '{"keypoints":[{"text":"…","page":1,"quote":"…"}],"questions":[{"question":"…","page":3}],'
+    '"goals":[{"label":"…","question":"…","done_when":"…"}]}\n')
+
+
+def deck_brief(pages, page_chars=1500, total_chars=40_000):
+    """``pages``: [{"no", "text"}] of one deck."""
+    parts, used = [], 0
+    for page in pages:
+        text = page["text"][:page_chars]
+        if used + len(text) > total_chars:
+            break
+        parts.append(f"[p.{page['no']}]\n{text}")
+        used += len(text)
+    return BRIEF_RULES + "\n[덱]\n" + "\n\n".join(parts) + "\n"
 
 
 LANGUAGE_NAMES = {"ko": "한국어", "en": "영어", "ja": "일본어"}

@@ -43,6 +43,15 @@ class GeminiBackend:
             model=settings.TEXT_MODEL, contents=prompt, config=self._config(max_tokens))
         return response.text or ""
 
+    async def read_pdf(self, pdf, prompt, max_tokens):
+        """The model reads one PDF page (page_read): text and tables of a page with no text layer."""
+        from google.genai import types
+        client = self._get()
+        response = await client.aio.models.generate_content(
+            model=settings.TEXT_MODEL, contents=[types.Part.from_bytes(data=pdf, mime_type="application/pdf"), prompt],
+            config=self._config(max_tokens))
+        return response.text or ""
+
     def live_token(self, config):
         """An ephemeral token for the browser's Gemini Live connection (02 4.5)."""
         client = self._get()
@@ -59,6 +68,10 @@ def stream(prompt, max_tokens=300):
 
 async def complete(prompt, max_tokens=300):
     return await backend.complete(prompt, max_tokens)
+
+
+async def read_pdf(pdf, prompt, max_tokens=1500):
+    return await backend.read_pdf(pdf, prompt, max_tokens)
 
 
 def live_token(config):
