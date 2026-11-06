@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: cuevy
+Version: 0.1.0
+Summary: 대면 미팅 코파일럿: 실시간 전사·번역, 덱 기반 답변, 목표 답변 달성률
+Requires-Python: >=3.12
+Requires-Dist: fastapi==0.141.1
+Requires-Dist: uvicorn==0.54.0
+Requires-Dist: google-genai==2.25.0
+Requires-Dist: pypdf==6.19.0
+Requires-Dist: httpx==0.28.1
+Provides-Extra: test
+Requires-Dist: pytest; extra == "test"

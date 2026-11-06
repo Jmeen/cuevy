@@ -1,0 +1,26 @@
+[project]
+name = "cuevy"
+version = "0.1.0"
+description = "대면 미팅 코파일럿: 실시간 전사·번역, 덱 기반 답변, 목표 답변 달성률"
+requires-python = ">=3.12"
+# 02-architecture.md 1절: 런타임 의존성 5개. 늘리려면 먼저 무엇을 뺄지 정한다.
+dependencies = [
+    "fastapi==0.141.1",
+    "uvicorn==0.54.0",
+    "google-genai==2.25.0",
+    "pypdf==6.19.0",
+    "httpx==0.28.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

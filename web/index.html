@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>큐비</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <section id="login" class="screen narrow" hidden>
+    <h1>큐비</h1>
+    <form id="login-form">
+      <label>개발용 토큰 <input name="token" type="password" autocomplete="off" required></label>
+      <button type="submit">로그인</button>
+      <p id="login-message" class="warning" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="home" class="screen" hidden>
+    <header class="topbar"><h1>큐비</h1></header>
+    <div class="home-grid">
+      <article class="panel">
+        <h2>세일즈 덱</h2>
+        <p class="muted small">PDF만 올려요. PowerPoint·Keynote는 PDF로 내보내세요.</p>
+        <label class="button">PDF 올리기 <input id="deck-file" type="file" accept="application/pdf,.pdf" hidden></label>
+        <ul id="deck-list" class="deck-list"></ul>
+      </article>
+      <article class="panel">
+        <h2>새 미팅</h2>
+        <form id="meeting-form" class="stack">
+          <label>고객사 <input name="customer" maxlength="200" placeholder="예: ACME"></label>
+          <label>미팅 언어
+            <select name="language">
+              <option value="ko">한국어</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="translate" checked> 한국어 번역 함께 보기</label>
+          <label class="check"><input type="checkbox" name="lite"> 전사만 (코칭 끄기)</label>
+          <label class="check"><input type="checkbox" name="notice" required> 참석자에게 큐비로 대화를 듣고 기록한다고 알렸어요</label>
+          <label id="replay-field" hidden>시험용 오디오 파일 <input type="file" name="replay" accept="audio/*"></label>
+          <button type="submit">미팅 시작</button>
+          <p id="home-message" class="warning" role="alert"></p>
+        </form>
+      </article>
+    </div>
+  </section>
+
+  <section id="live" class="screen live" hidden>
+    <header class="topbar">
+      <h1 id="live-title">미팅</h1>
+      <span id="live-status" class="status" role="status"></span>
+      <span id="live-elapsed" class="muted"></span>
+      <div class="controls">
+        <label class="check"><input id="live-translate" type="checkbox"> 번역</label>
+        <label class="check"><input id="live-coaching" type="checkbox"> 코칭</label>
+        <button id="live-start" type="button">듣기 시작</button>
+        <button id="live-pause" type="button" hidden>일시정지</button>
+        <button id="live-end" type="button" class="danger">종료</button>
+      </div>
+    </header>
+    <div class="live-grid">
+      <article id="card" class="panel card" aria-live="polite"></article>
+      <article id="captions" class="panel captions"></article>
+      <aside id="board" class="panel board">
+        <h2>목표 답변</h2>
+        <p class="muted small">목표 답변 달성률은 다음 단계(S2)에서 붙어요.</p>
+      </aside>
+    </div>
+  </section>
+</body>
+</html>
