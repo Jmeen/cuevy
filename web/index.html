@@ -10,32 +10,41 @@
 <body>
   <section id="login" class="screen narrow" hidden>
     <h1>큐비</h1>
-    <form id="login-form">
+    <p class="muted">대면 미팅에서 켜 두는 세일즈 코파일럿</p>
+    <a id="login-google" class="button" href="/v1/auth/google/start" hidden>Google로 계속하기</a>
+    <form id="login-form" class="stack" hidden>
       <label>개발용 토큰 <input name="token" type="password" autocomplete="off" required></label>
       <button type="submit">로그인</button>
-      <p id="login-message" class="warning" role="alert"></p>
     </form>
+    <p id="login-message" class="warning" role="alert"></p>
   </section>
 
   <section id="home" class="screen" hidden>
     <header class="topbar"><h1>큐비</h1></header>
     <div class="home-grid">
       <div class="stack">
-      <article class="panel">
-        <h2>다가오는 미팅</h2>
-        <div id="calendar"></div>
-      </article>
-      <article class="panel">
-        <h2>세일즈 덱</h2>
-        <p class="muted small">PDF만 올려요. PowerPoint·Keynote는 PDF로 내보내세요.</p>
-        <label class="button">PDF 올리기 <input id="deck-file" type="file" accept="application/pdf,.pdf" hidden></label>
-        <ul id="deck-list" class="deck-list"></ul>
-      </article>
+        <article class="panel">
+          <h2>다가오는 미팅</h2>
+          <div id="calendar"></div>
+        </article>
+        <article class="panel">
+          <h2>세일즈 덱</h2>
+          <p class="muted small">PDF만 올려요. PowerPoint·Keynote는 PDF로 내보내세요.</p>
+          <label class="button">PDF 올리기 <input id="deck-file" type="file" accept="application/pdf,.pdf" hidden></label>
+          <ul id="deck-list" class="deck-list"></ul>
+        </article>
+        <article class="panel">
+          <h2>지난 미팅</h2>
+          <ul id="past" class="past"></ul>
+        </article>
       </div>
       <article class="panel">
         <h2>새 미팅</h2>
         <form id="meeting-form" class="stack">
-          <label>고객사 <input name="customer" maxlength="200" placeholder="예: ACME"></label>
+          <div class="row">
+            <label>고객사 <input name="customer" maxlength="200" placeholder="예: ACME"></label>
+            <label>예정 시간(분) <input name="minutes" type="number" min="5" max="480" value="60"></label>
+          </div>
           <label>미팅 언어
             <select name="language">
               <option value="ko">한국어</option>
@@ -43,7 +52,6 @@
               <option value="ja">日本語</option>
             </select>
           </label>
-          <label>예정 시간(분) <input name="minutes" type="number" min="5" max="480" value="60"></label>
           <fieldset id="goal-editor" class="goal-editor">
             <legend>이번 미팅에서 받아야 할 답 <span class="muted small">(비워 두면 기본 5개)</span></legend>
             <ol id="goal-rows" class="goal-rows"></ol>
@@ -51,9 +59,18 @@
           </fieldset>
           <label class="check"><input type="checkbox" name="translate" checked> 한국어 번역 함께 보기</label>
           <label class="check"><input type="checkbox" name="lite"> 전사만 (코칭 끄기)</label>
+          <div class="mic-check">
+            <button id="mic-check" type="button" class="link">마이크 소리 확인</button>
+            <div class="meter" hidden><div class="meter-fill"></div></div>
+            <span id="mic-message" class="muted small" role="status"></span>
+          </div>
+          <details class="notice">
+            <summary>참석자에게 할 안내</summary>
+            <p id="notice-text" class="small"></p>
+          </details>
           <label class="check"><input type="checkbox" name="notice" required> 참석자에게 큐비로 대화를 듣고 기록한다고 알렸어요</label>
           <label id="replay-field" hidden>시험용 오디오 파일 <input type="file" name="replay" accept="audio/*"></label>
-          <button type="submit">미팅 시작</button>
+          <button type="submit" class="primary">미팅 시작</button>
           <p id="home-message" class="warning" role="alert"></p>
         </form>
       </article>
@@ -79,5 +96,15 @@
       <aside id="board" class="panel board" aria-live="polite"></aside>
     </div>
   </section>
+
+  <section id="result" class="screen" hidden>
+    <header class="topbar">
+      <a href="#/" class="link">← 홈</a>
+      <h1 id="result-title">결과</h1>
+    </header>
+    <div id="result-body" class="result-body"></div>
+  </section>
+
+  <dialog id="settings" class="panel"></dialog>
 </body>
 </html>

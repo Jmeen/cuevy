@@ -1,31 +1,49 @@
-"""HTTP routes, the session cookie and the event stream. Logic lives in the modules; this file
+"""HTTP routes of meetings and decks, and the event stream (sign-in and account routes are in
+account_routes.py). Logic lives in the modules; this file
 only turns requests into calls and errors into status codes.
 
 Run: ``python -m uvicorn server.app:app --port 8000``
 """
 
 import asyncio
-import hashlib
 import json
-import secrets
+import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from server import answer_tracking, db, deck, events, meetings, settings, tokens, training
 from server import conversation_pipeline as pipeline
-from server import answer_tracking, calendar, db, deck, events, meetings, settings, tokens, training
+from server.account_routes import Strict, account
+from server.account_routes import router as account_router
 
 HEARTBEAT_S = 15
+
+
+async def _purge_every_hour():
+    """Accounts that chose 30, 90 or 365 days lose ended meetings older than that (01 N3)."""
+    while True:
+        with db.control() as connection:
+            chosen = [(row["id"], row["retention_days"]) for row in connection.execute(
+                "SELECT id, retention_days FROM accounts WHERE retention_days IS NOT NULL")]
+        for account_id, days in chosen:
+            try:
+                await asyncio.to_thread(meetings.purge, account_id, days)
+            except Exception:  # noqa: BLE001 - one account's failure does not stop the others
+                logging.getLogger(__name__).warning("purge failed for an account")
+        await asyncio.sleep(3600)
 
 
 @asynccontextmanager
 async def lifespan(_app):
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    purging = asyncio.create_task(_purge_every_hour())
     yield
+    purging.cancel()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -39,14 +57,6 @@ async def revalidate_web_files(request: Request, call_next):
     if not request.url.path.startswith("/v1/") and "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-cache"
     return response
-
-
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class Login(Strict):
-    token: str = Field(max_length=200)
 
 
 class GoalIn(Strict):
@@ -106,20 +116,7 @@ class Event(Strict):
     value: float
 
 
-def _hash(token):
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def account(request: Request):
-    token = request.cookies.get(settings.SESSION_COOKIE, "")
-    if token:
-        oldest = time.time() - settings.SESSION_DAYS * 24 * 3600
-        with db.control() as connection:
-            connection.execute("DELETE FROM sessions WHERE created < ?", (oldest,))
-            row = connection.execute("SELECT account FROM sessions WHERE token_hash = ?", (_hash(token),)).fetchone()
-        if row:
-            return row["account"]
-    raise HTTPException(401, "로그인이 필요해요.")
+app.include_router(account_router)
 
 
 @app.exception_handler(meetings.NotFound)
@@ -132,81 +129,10 @@ async def _deck_error(_request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=422)
 
 
-@app.post("/v1/login")
-def login(body: Login, response: Response):
-    given = body.token.encode()
-    account_id = next((value for key, value in settings.DEV_TOKENS.items()
-                       if secrets.compare_digest(key.encode(), given)), None)
-    if not account_id:
-        raise HTTPException(401, "토큰이 맞지 않아요.")
-    db.account_dir(account_id)  # validates the id
-    session = secrets.token_urlsafe(32)
-    with db.control() as connection:
-        connection.execute("INSERT OR IGNORE INTO accounts(id, created) VALUES (?, ?)", (account_id, time.time()))
-        connection.execute("INSERT INTO sessions(token_hash, account, created) VALUES (?,?,?)",
-                           (_hash(session), account_id, time.time()))
-    response.set_cookie(settings.SESSION_COOKIE, session, httponly=True, secure=True, samesite="lax",
-                        max_age=settings.SESSION_DAYS * 24 * 3600)
-    return {"account": account_id}
-
-
 @app.get("/v1/time")
 def server_time():
     """The server's clock, for the page to measure the offset of its own."""
     return {"now": time.time()}
-
-
-@app.get("/v1/me")
-def me(account_id: str = Depends(account)):
-    return {"account": account_id}
-
-
-CALENDAR_STATE_COOKIE = "cuevy_calendar_state"
-
-
-@app.get("/v1/calendar")
-async def calendar_events(account_id: str = Depends(account)):
-    """Whether the calendar can be and is connected, and the coming events when it is."""
-    if not calendar.configured():
-        return {"configured": False, "connected": False, "events": None}
-    try:
-        events_ = await asyncio.to_thread(calendar.upcoming, account_id)
-    except calendar.CalendarError as exc:
-        return {"configured": True, "connected": True, "events": None, "error": str(exc)}
-    return {"configured": True, "connected": events_ is not None, "events": events_}
-
-
-@app.get("/v1/calendar/connect")
-def calendar_connect(account_id: str = Depends(account)):
-    if not calendar.configured():
-        raise HTTPException(404, "이 서버에는 캘린더 연결이 설정되지 않았어요.")
-    url, state = calendar.start()
-    response = RedirectResponse(url, status_code=302)
-    response.set_cookie(CALENDAR_STATE_COOKIE, state, httponly=True, secure=True, samesite="lax", max_age=600)
-    return response
-
-
-@app.get("/v1/calendar/callback")
-async def calendar_callback(request: Request, code: str = "", state: str = "", error: str = "",
-                            account_id: str = Depends(account)):
-    """Google sends the browser back here. The state must be the one this browser was given."""
-    expected = request.cookies.get(CALENDAR_STATE_COOKIE, "")
-    if error or not code or not expected or not secrets.compare_digest(expected, state):
-        outcome = "calendar=denied"
-    else:
-        try:
-            await asyncio.to_thread(calendar.finish, account_id, code)
-            outcome = "calendar=connected"
-        except calendar.CalendarError:
-            outcome = "calendar=failed"
-    response = RedirectResponse(f"/?{outcome}", status_code=302)
-    response.delete_cookie(CALENDAR_STATE_COOKIE)
-    return response
-
-
-@app.post("/v1/calendar/disconnect", status_code=204)
-async def calendar_disconnect(account_id: str = Depends(account)):
-    await asyncio.to_thread(calendar.disconnect, account_id)
 
 
 @app.put("/v1/decks")
@@ -262,6 +188,25 @@ def suggested_goals(customer: str = "", decks: str = "", account_id: str = Depen
     return training.suggested_goals(account_id, customer[:200], [d for d in decks.split(",") if d][:10])
 
 
+@app.get("/v1/meetings")
+def meeting_list(account_id: str = Depends(account)):
+    return meetings.listing(account_id)
+
+
+class Result(Strict):
+    goals: list[GoalIn] = Field(default_factory=list, max_length=settings.MAX_GOALS)
+
+
+@app.post("/v1/meetings/{meeting_id}/result")
+async def make_result(meeting_id: str, body: Result, account_id: str = Depends(account)):
+    """[결과 만들기] after a meeting: these goals judged on the whole transcript (01 2.3)."""
+    if meetings.get(account_id, meeting_id)["status"] == "live":
+        raise HTTPException(409, "미팅을 끝낸 뒤에 결과를 만들 수 있어요.")
+    meetings.replace_goals(account_id, meeting_id, [goal.model_dump() for goal in body.goals])
+    made = await answer_tracking.wrapup(account_id, meeting_id)
+    return {"made": made, **meetings.snapshot(account_id, meeting_id)}
+
+
 @app.post("/v1/meetings")
 def new_meeting(body: NewMeeting, account_id: str = Depends(account)):
     try:
@@ -286,6 +231,9 @@ async def edit_goal(meeting_id: str, goal_id: str, body: GoalEdit, account_id: s
 @app.post("/v1/meetings/{meeting_id}/token")
 async def live_token(meeting_id: str, account_id: str = Depends(account)):
     found = meetings.live(account_id, meeting_id)
+    refused = meetings.may_listen(account_id, meeting_id)
+    if refused:
+        raise HTTPException(429, refused)
     try:
         return await tokens.issue(found["language"])
     except RuntimeError as exc:

@@ -50,6 +50,12 @@ GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
 PUBLIC_URL = os.environ.get("CUEVY_PUBLIC_URL", "http://localhost:8791").rstrip("/")
 CALENDAR_DAYS = 7
 
+# Limits (02 4.5, 01 F13): a month's meeting time per account, one meeting at a time.
+MONTHLY_MINUTES = 1800
+LIVE_MEETING_IDLE_S = 15 * 60     # a meeting that took a token this recently is still "in progress"
+MEETING_MAX_MINUTES = 480         # a meeting left open counts at most this long
+MEETING_STALE_S = 3 * 3600        # a live meeting quiet this long was left open: it ends
+
 # Search (02 7.2)
 WHOLE_CONTEXT_TOKENS = 6000       # knowledge this small goes into every answer whole
 SEARCH_PAGES = 4

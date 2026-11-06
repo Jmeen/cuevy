@@ -5,9 +5,7 @@ import json
 import time
 import uuid
 
-from server import answer_tracking, db, settings
-
-NOTICE_VERSION = "2026-11-s1"
+from server import answer_tracking, db, notice, settings
 
 
 class NotFound(LookupError):
@@ -36,7 +34,7 @@ def create(account_id, customer="", title="", language="ko", translate=False, co
         answer_tracking.create_keypoints(connection, meeting_id, decks)
     with db.control() as connection:
         connection.execute("INSERT INTO notice_acceptances(account, meeting, version, at) VALUES (?,?,?,?)",
-                           (account_id, meeting_id, NOTICE_VERSION, now))
+                           (account_id, meeting_id, notice.VERSION, now))
     return meeting_id
 
 
@@ -95,6 +93,91 @@ def snapshot(account_id, meeting_id):
     goals = answer_tracking.load(account_id, meeting_id)
     return {"meeting": meeting, "turns": turns, "cards": cards, "notes": notes, "goals": goals,
             "gauge": answer_tracking.gauge(goals), "keypoints": answer_tracking.load_keypoints(account_id, meeting_id)}
+
+
+def replace_goals(account_id, meeting_id, items):
+    """New goal items for a finished meeting (a lite one's [결과 만들기], or another try)."""
+    goals = answer_tracking.normalize_goals(items)
+    with db.account(account_id) as connection:
+        connection.execute("DELETE FROM goals WHERE meeting = ?", (meeting_id,))
+        answer_tracking.create(connection, meeting_id, goals)
+
+
+def _end_forgotten(connection):
+    """A meeting left open (the tab closed without 종료) ends at its last sign of life once it
+    has been quiet for MEETING_STALE_S, so it gets a result and stops counting as in progress."""
+    cutoff = time.time() - settings.MEETING_STALE_S
+    for row in connection.execute(
+            "SELECT m.id, MAX(m.started, COALESCE(m.last_token, 0), COALESCE((SELECT MAX(received) FROM turns t"
+            " WHERE t.meeting = m.id), 0)) AS last FROM meetings m WHERE m.status = 'live'").fetchall():
+        if row["last"] < cutoff:
+            connection.execute("UPDATE meetings SET status = 'ended', ended = ? WHERE id = ?", (row["last"], row["id"]))
+
+
+def listing(account_id, limit=30):
+    """Recent meetings for the home screen, with how many goals were secured."""
+    with db.account(account_id) as connection:
+        _end_forgotten(connection)
+        rows = db.rows(connection.execute(
+            "SELECT id, customer, title, started, ended, status, coaching FROM meetings ORDER BY started DESC LIMIT ?",
+            (limit,)))
+        for row in rows:
+            goals = connection.execute("SELECT status FROM goals WHERE meeting = ?", (row["id"],)).fetchall()
+            row["secured"] = sum(1 for goal in goals if goal["status"] == "secured")
+            row["goals"] = len(goals)
+            row["coaching"] = bool(row["coaching"])
+    return rows
+
+
+def _month_start():
+    now = time.localtime()
+    return time.mktime((now.tm_year, now.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+
+
+def minutes_this_month(account_id):
+    """Meeting time this month (01 F13): start to end, or to the last sentence of a meeting
+    left open, at most MEETING_MAX_MINUTES each."""
+    total = 0.0
+    with db.account(account_id) as connection:
+        for row in connection.execute(
+                "SELECT m.started, m.ended, (SELECT MAX(received) FROM turns t WHERE t.meeting = m.id) AS last"
+                " FROM meetings m WHERE m.started >= ?", (_month_start(),)):
+            end = row["ended"] or row["last"] or row["started"]
+            total += min(max(0.0, end - row["started"]) / 60, settings.MEETING_MAX_MINUTES)
+    return total
+
+
+def minutes_limit(account_id):
+    with db.control() as connection:
+        row = connection.execute("SELECT minutes_limit FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    return (row["minutes_limit"] if row and row["minutes_limit"] else settings.MONTHLY_MINUTES)
+
+
+def may_listen(account_id, meeting_id):
+    """Why a meeting may not take a transcription token now (02 4.5), or None."""
+    if minutes_this_month(account_id) >= minutes_limit(account_id):
+        return "이번 달 사용 시간을 다 썼어요. 운영자에게 문의해 주세요."
+    with db.account(account_id) as connection:
+        busy = connection.execute("SELECT 1 FROM meetings WHERE status = 'live' AND id != ? AND last_token > ?",
+                                  (meeting_id, time.time() - settings.LIVE_MEETING_IDLE_S)).fetchone()
+        if busy:
+            return "다른 미팅이 진행 중이에요. 그 미팅을 끝낸 뒤 시작해 주세요."
+        connection.execute("UPDATE meetings SET last_token = ? WHERE id = ?", (time.time(), meeting_id))
+    return None
+
+
+def purge(account_id, days):
+    """Ended meetings older than ``days`` go (01 N3 자동 삭제). Returns how many."""
+    cutoff = time.time() - days * 86400
+    with db.account(account_id) as connection:
+        old = [row["id"] for row in connection.execute(
+            "SELECT id FROM meetings WHERE status = 'ended' AND ended < ?", (cutoff,))]
+    for meeting_id in old:
+        delete(account_id, meeting_id)
+    if old:
+        with db.account(account_id) as connection:
+            connection.execute("VACUUM")
+    return len(old)
 
 
 def delete(account_id, meeting_id):

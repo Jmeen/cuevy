@@ -116,3 +116,58 @@ a.chip { text-decoration: none; }
 .keypoints { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .keypoints h3 { font-size: 0.9rem; margin: 0 0 6px; }
 .keypoints .chip.covered { background: var(--accent); color: var(--accent-text); }
+
+/* Shared */
+.row { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+button.primary { width: 100%; padding: 12px; font-weight: 600; }
+.menu-button { margin-left: auto; }
+.topbar .controls + .menu-button { margin-left: 8px; }
+dialog { max-width: 420px; width: calc(100% - 32px); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog > * + * { margin-top: 10px; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.past { list-style: none; margin: 0; padding: 0; }
+.past li { padding: 6px 0; border-top: 1px solid var(--line); }
+.past a { color: var(--text); }
+.mic-check { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.meter { width: 160px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.meter-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.1s linear; }
+.notice summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+.notice p { background: var(--chip); border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+
+/* Screen 3: result */
+.result-body { display: grid; gap: var(--gap); max-width: 1000px; }
+.result-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.result-actions .danger { margin-left: auto; }
+.goal-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.goal-table th, .goal-table td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+.goal-table th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.goal-table tr.secured td:nth-child(2) { color: var(--accent); }
+.goal-table .link { text-align: left; text-decoration: none; color: var(--muted); }
+.result-transcript { max-height: 60vh; margin-top: 8px; }
+.result-body .chip.covered { background: var(--accent); color: var(--accent-text); }
+@media (max-width: 767px) {
+  .row { grid-template-columns: 1fr; }
+  .goal-table thead { display: none; }
+  .goal-table td { display: block; border: none; padding: 2px 0; }
+  .goal-table tr { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
+}
+.copy-box { width: 100%; min-height: 200px; font: 0.85rem/1.4 ui-monospace, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+/* A goal row on two lines: name and question, then what counts as answered */
+.goal-row { grid-template-columns: minmax(80px, 1fr) 3fr auto; }
+.goal-row input[name=goal-done] { grid-column: 2 / 3; font-size: 0.85rem; color: var(--muted); }
+.goal-row > button { grid-column: 3; grid-row: 1; }
+.goal-row .goal-source { grid-column: 2 / 3; }
+.goal-rows > li + li { border-top: 1px solid var(--line); }
+@media (max-width: 767px) {
+  .home-grid > article { order: -1; }  /* on a phone the new meeting comes first */
+}
+#login { padding-top: 12vh; }
+#login > .muted { margin-bottom: 24px; }
+#login .button { display: block; text-align: center; margin-bottom: 16px; }
+@media (max-width: 767px) {
+  .goal-row { grid-template-columns: 1fr auto; }
+  .goal-row input[name=goal-label] { grid-column: 1; grid-row: 1; }
+  .goal-row > button { grid-column: 2; grid-row: 1; }
+  .goal-row input[name=goal-question], .goal-row input[name=goal-done], .goal-row .goal-source { grid-column: 1 / -1; }
+}

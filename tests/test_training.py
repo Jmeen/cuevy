@@ -6,7 +6,7 @@ import time
 
 from conftest import pdf
 
-from server import answer_tracking, calendar, deck, search, settings, training
+from server import calendar, deck, search, settings
 from server.training import check_brief
 
 PAGES = [{"no": 1, "text": "Enterprise 플랜은 월 100만원입니다."}, {"no": 2, "text": "SSO는 SAML 2.0으로 지원합니다."}]

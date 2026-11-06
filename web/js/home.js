@@ -4,6 +4,7 @@
 // the brief's suggestions and the default set. Picking an event fills the customer and time.
 
 import { $, api, element } from './api.js';
+import { openMicrophone } from './capture.js';
 
 const MAX_GOALS = 7;
 const SOURCE = { carry: '지난 미팅에서 못 받음', brief: '덱 브리프 제안', default: '' };
@@ -176,7 +177,42 @@ export async function openHome({ onStart }) {
     } catch (error) { message.textContent = error.message; }
   };
 
+  // Past meetings, the notice to read out, the microphone check ------------------------------
+  async function showPast() {
+    const past = await api('GET', '/v1/meetings').catch(() => []);
+    $('#past').replaceChildren(...(past.length ? past.slice(0, 10).map((m) => element('li', {},
+      element('a', { href: m.status === 'live' ? `#/live/${m.id}` : `#/result/${m.id}` },
+        `${new Date(m.started * 1000).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })} ${m.customer || m.title || '미팅'}`),
+      element('span', { class: 'muted small' }, m.status === 'live' ? ' 진행 중'
+        : m.goals && m.coaching ? ` ${m.secured}/${m.goals} 확보` : ' 전사만'))) : [element('li', { class: 'muted small' }, '아직 미팅이 없어요.')]));
+  }
+
+  $('#mic-check').onclick = async (event) => {
+    // Five seconds of the microphone's level, nothing sent anywhere (01 2.1 소리 확인).
+    const button = event.target;
+    const meter = root.querySelector('.meter');
+    const fill = root.querySelector('.meter-fill');
+    const note = $('#mic-message');
+    button.disabled = true;
+    let loudest = -120;
+    try {
+      const mic = await openMicrophone(({ db }) => {
+        loudest = Math.max(loudest, db);
+        fill.style.width = `${Math.max(0, Math.min(100, ((db + 60) / 50) * 100))}%`;
+      });
+      meter.hidden = false; note.textContent = '말해 보세요…';
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await mic.close();
+      note.textContent = loudest > -35 ? '잘 들려요.' : loudest > -50 ? '소리가 작아요. 노트북을 대화하는 쪽으로 가까이 두세요.' : '소리가 거의 안 들려요. 마이크 권한과 입력 장치를 확인하세요.';
+    } catch (error) {
+      note.textContent = `마이크를 열 수 없어요: ${error.message}`;
+    } finally {
+      meter.hidden = true; button.disabled = false;
+    }
+  };
+
+  api('GET', '/v1/notice').then((text) => { $('#notice-text').textContent = text.text; }).catch(() => {});
   if (new URLSearchParams(location.search).has('replay')) $('#replay-field').hidden = false;
-  await Promise.all([showCalendar(), showDecks()]);
+  await Promise.all([showCalendar(), showDecks(), showPast()]);
   await suggest();
 }

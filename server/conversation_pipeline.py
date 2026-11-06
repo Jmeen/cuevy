@@ -9,6 +9,7 @@ no transcript. Model work runs as tasks; a slow card never holds up the next sen
 import asyncio
 import json
 import time
+import uuid
 from collections import defaultdict, deque
 
 from server import answer_tracking, coach, db, deck, detect, events, llm, meetings, rag, search, settings, tasks
@@ -302,6 +303,10 @@ def _maybe_answer(account_id, meeting, state, turn, forced, waited):
     deadline = settings.CARD_DEADLINE_S - waited
     if deadline <= 0:  # the question ended more than 8 s ago: too late to show anything
         events.record(account_id, meeting["id"], "answer_too_late", waited)
+        with db.account(account_id) as connection:  # kept for the result's "답 못 찾은 질문"
+            connection.execute("INSERT INTO cards(id, meeting, kind, heard_seq, created, done, dropped)"
+                               " VALUES (?,?,?,?,?,?,?)", (uuid.uuid4().hex[:12], meeting["id"], "answer",
+                                                           turn["seq"], time.time(), time.time(), "dropped:late"))
         return False
     now = time.monotonic()
     while state.answer_times and now - state.answer_times[0] > 60:

@@ -3,7 +3,22 @@
 대면 미팅에서 켜 두는 웹 코파일럿. 실시간 전사·번역, 덱 기반 답변, 다음 질문 추천, 목표 답변 달성률.
 설계는 [`docs/01-product.md`](docs/01-product.md), [`docs/02-architecture.md`](docs/02-architecture.md)이고 원본은 이전 저장소 `SSG/docs/rebuild/`에 있다.
 
-## 지금 단계: S3 홈·워밍업 (코드 완료)
+## 지금 단계: S4 결과·제품화 (코드 완료)
+
+S4에서 붙은 것: 결과 화면(종료 후 전체 전사로 최종 판정한 요약표, 다음에 물을 것, 키포인트, 답 못 찾은 질문, 전사 검색, 마크다운 복사, 미팅 삭제), 라이트 미팅의 [결과 만들기], 지난 미팅 목록, Google 로그인(운영자가 초대한 이메일만), 로그아웃·계정 삭제, 보관 기간(직접 지울 때까지 / 30·90·365일 자동 삭제), 월 사용 시간 한도와 계정당 동시 미팅 1개, 3시간 조용한 미팅 자동 종료, 참석자 안내 문구, 시작 전 마이크 소리 확인, 설정 대화상자, 휴대폰에서 새 미팅이 먼저 보이는 반응형.
+
+운영자 CLI(감사 기록이 남는다):
+
+```bash
+.venv/Scripts/python.exe -m server.cli invite person@company.com --minutes 1800
+.venv/Scripts/python.exe -m server.cli accounts
+.venv/Scripts/python.exe -m server.cli usage
+.venv/Scripts/python.exe -m server.cli audit
+```
+
+Google 로그인은 캘린더와 같은 웹 OAuth 클라이언트를 쓰고 리디렉션 URI `{CUEVY_PUBLIC_URL}/v1/auth/google/callback`을 추가로 등록한다.
+
+## 이전 단계: S3 홈·워밍업
 
 S3에서 붙은 것: 덱을 올리면 뒤에서 글 없는 쪽을 Gemini가 읽고(`page_read`, 쪽 상태 본문·AI가 읽음·읽지 못함·빈 쪽) 브리프(키포인트 3~5개와 원문 인용 검증, 예상 질문, 이 제품 특유의 목표 제안)를 만든다. 예상 질문은 덱 검색의 다리로도 쓴다. 목표 항목은 같은 고객사 지난 미팅의 미달성 → 브리프 제안 → 기본 세트 순으로 채워진다. 미팅 보드에 키포인트 전달 칩. Google 캘린더(읽기 전용)에서 일정을 고르면 고객사·시간이 채워진다.
 
