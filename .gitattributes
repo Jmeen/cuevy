@@ -1,0 +1,4 @@
+# The server runs these on Linux: keep LF whatever the checkout does.
+*.sh eol=lf
+Dockerfile eol=lf
+deploy/* eol=lf

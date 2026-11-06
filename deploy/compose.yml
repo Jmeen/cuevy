@@ -1,0 +1,38 @@
+# 큐비 on one Lightsail machine: the app and Caddy for HTTPS (02 4.4, docs/deploy.md).
+# Run from this folder, next to a .env made from .env.example:  docker compose up -d --build
+name: cuevy
+
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      CUEVY_DATA: /data
+      CUEVY_PUBLIC_URL: https://${CUEVY_DOMAIN:?set CUEVY_DOMAIN in .env}
+    volumes:
+      # The added Lightsail disk, mounted at /data on the machine (encrypted, snapshotted daily).
+      - ${CUEVY_DISK:-/data}/cuevy:/data
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # HTTPS with a certificate Caddy gets and renews by itself. Only this service is public.
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CUEVY_DOMAIN: ${CUEVY_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CUEVY_DISK:-/data}/caddy:/data
+    depends_on:
+      - app
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }

@@ -36,7 +36,7 @@ def _signed_in(response, account_id):
 
 @router.get("/v1/auth/options")
 def sign_in_options():
-    return {"google": auth.google_configured(), "dev": bool(settings.DEV_TOKENS)}
+    return {"google": auth.google_configured(), "dev": bool(settings.DEV_TOKENS), "replay": settings.TEST_TOOLS}
 
 
 @router.post("/v1/login")

@@ -1,0 +1,22 @@
+{$CUEVY_DOMAIN} {
+	# The event stream goes out as it is written: not compressed, not buffered.
+	@compressible not path /v1/meetings/*/stream
+	encode @compressible zstd gzip
+
+	# A deck is at most 50MB (server/settings.py MAX_DECK_BYTES).
+	request_body {
+		max_size 51MB
+	}
+
+	# The app sets the page's own security headers (server/app.py); HTTPS-only is Caddy's.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# No access log here: query strings carry customer names and OAuth codes. The app logs
+	# method, path and status only (server/app.py).
+	reverse_proxy app:8000 {
+		flush_interval -1
+	}
+}

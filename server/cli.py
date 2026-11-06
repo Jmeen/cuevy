@@ -6,15 +6,20 @@ audit log. It never prints a transcript.
     python -m server.cli disable ACCOUNT | enable ACCOUNT
     python -m server.cli usage [ACCOUNT]
     python -m server.cli audit
+    python -m server.cli live                      (meetings listening now; empty when none)
+    python -m server.cli backup DIR                (a consistent copy while the server runs)
+    python -m server.cli check [DIR] [--save FILE] [--against FILE]   (the restore drill)
 """
 
 import argparse
 import getpass
+import json
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
-from server import auth, db, meetings, settings
+from server import auth, backup, db, meetings, settings
 
 
 def _audit(action, target=""):
@@ -40,6 +45,12 @@ def main(argv=None):
         commands.add_parser(name).add_argument("account")
     commands.add_parser("usage").add_argument("account", nargs="?")
     commands.add_parser("audit")
+    commands.add_parser("live")
+    commands.add_parser("backup").add_argument("dest")
+    check = commands.add_parser("check")
+    check.add_argument("folder", nargs="?", default=None, help="default: the server's data folder")
+    check.add_argument("--save", help="write the counts to this file")
+    check.add_argument("--against", help="counts saved before (or a backup's manifest.json)")
     args = parser.parse_args(argv)
     out = sys.stdout.write
 
@@ -67,6 +78,28 @@ def main(argv=None):
         with db.control() as connection:
             for row in connection.execute("SELECT at, actor, action, target FROM audit ORDER BY at DESC LIMIT 200"):
                 out(f"{datetime.fromtimestamp(row['at']):%Y-%m-%d %H:%M}\t{row['actor']}\t{row['action']}\t{row['target']}\n")
+    elif args.command == "live":
+        for row in _accounts():
+            if (busy := meetings.in_progress(row["id"])):
+                out(f"{row['id']}\t진행 중 {busy}\n")
+    elif args.command == "backup":
+        _audit("backup", args.dest)
+        made = backup.copy(settings.DATA_DIR, args.dest)
+        out(f"{args.dest}\t데이터베이스 {len(made['databases'])}개, 덱 파일 {made['deck_files']}개\n")
+    elif args.command == "check":
+        found, problems = backup.counts(args.folder or settings.DATA_DIR)
+        if args.against:
+            problems += backup.compare(found, json.loads(Path(args.against).read_text(encoding="utf-8")))
+        if args.save:
+            Path(args.save).write_text(json.dumps(found, indent=1), encoding="utf-8")
+        totals = {}
+        for tables in found["databases"].values():
+            for table, rows in tables.items():
+                totals[table] = totals.get(table, 0) + rows
+        out(f"데이터베이스 {len(found['databases'])}개, 덱 파일 {found['deck_files']}개\n")
+        out("".join(f"  {table}\t{rows}\n" for table, rows in sorted(totals.items())))
+        out("".join(f"문제: {problem}\n" for problem in problems) or "문제 없음\n")
+        return 1 if problems else 0
     return 0
 
 

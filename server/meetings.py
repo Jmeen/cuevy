@@ -166,6 +166,13 @@ def may_listen(account_id, meeting_id):
     return None
 
 
+def in_progress(account_id):
+    """How many of the account's meetings are listening now (took a token recently)."""
+    with db.account(account_id) as connection:
+        return connection.execute("SELECT COUNT(*) FROM meetings WHERE status = 'live' AND last_token > ?",
+                                  (time.time() - settings.LIVE_MEETING_IDLE_S,)).fetchone()[0]
+
+
 def purge(account_id, days):
     """Ended meetings older than ``days`` go (01 N3 자동 삭제). Returns how many."""
     cutoff = time.time() - days * 86400
@@ -188,3 +195,5 @@ def delete(account_id, meeting_id):
             connection.execute(f"DELETE FROM {table} WHERE meeting = ?", (meeting_id,))
         connection.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
         connection.execute("COMMIT")
+        # secure_delete zeroed the rows in the file; the write-ahead log still has the old pages
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")

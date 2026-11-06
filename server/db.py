@@ -56,6 +56,7 @@ def _open(path, schema):
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA journal_mode=WAL")
     connection.execute("PRAGMA foreign_keys=ON")
+    connection.execute("PRAGMA secure_delete=ON")  # a deleted transcript is overwritten, not left in free pages
     connection.executescript(schema)
     _add_columns(connection)
     return connection

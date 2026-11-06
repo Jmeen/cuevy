@@ -40,6 +40,8 @@ async def _purge_every_hour():
 
 @asynccontextmanager
 async def lifespan(_app):
+    if settings.PUBLIC and settings.DEV_TOKENS:
+        raise RuntimeError("CUEVY_DEV_TOKENS must be empty on a public (https) server")
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
     purging = asyncio.create_task(_purge_every_hour())
     yield
@@ -49,11 +51,30 @@ async def lifespan(_app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
+# The page loads only its own files and talks only to this server and Gemini Live (02 9).
+CONTENT_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+                  "media-src 'self' blob:; worker-src 'self' blob:; "
+                  "connect-src 'self' wss://generativelanguage.googleapis.com; object-src 'none'; "
+                  "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+SECURITY_HEADERS = {"Content-Security-Policy": CONTENT_POLICY, "X-Content-Type-Options": "nosniff",
+                    "Referrer-Policy": "same-origin", "Permissions-Policy": "microphone=(self), camera=()"}
+QUIET_PATHS = {"/v1/health", "/v1/time"}
+_requests = logging.getLogger("uvicorn.error")  # uvicorn's own handler; its access log is off
+
+
 @app.middleware("http")
-async def revalidate_web_files(request: Request, call_next):
-    """The page's own files are checked again on every load (ETag, so usually a 304): a new
-    version reaches every open browser instead of a cached old module next to a new server."""
+async def web_headers(request: Request, call_next):
+    """Security headers on everything. The page's own files are checked again on every load
+    (ETag, so usually a 304): a new version reaches every open browser instead of a cached old
+    module next to a new server."""
+    started = time.perf_counter()
     response = await call_next(request)
+    if request.url.path.startswith("/v1/") and request.url.path not in QUIET_PATHS:
+        # Method, path (ids only) and status: never a query string, a body or a header (02 9).
+        _requests.info("%s %s %d %.0fms", request.method, request.url.path, response.status_code,
+                       (time.perf_counter() - started) * 1000)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
     if not request.url.path.startswith("/v1/") and "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-cache"
     return response
@@ -127,6 +148,14 @@ async def _not_found(_request, _exc):
 @app.exception_handler(deck.DeckError)
 async def _deck_error(_request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=422)
+
+
+@app.get("/v1/health")
+def health():
+    """For the container's health check and the update script: the data disk answers."""
+    with db.control() as connection:
+        connection.execute("SELECT 1")
+    return {"ok": True}
 
 
 @app.get("/v1/time")

@@ -29,6 +29,7 @@ export function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attributes)) {
     if (key === 'class') node.className = value;
+    else if (key === 'style') node.style.cssText = value;  // CSSOM: the page's CSP refuses style attributes
     else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else if (value !== false && value !== null && value !== undefined) node.setAttribute(key, value === true ? '' : value);
   }

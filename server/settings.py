@@ -50,6 +50,11 @@ GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
 PUBLIC_URL = os.environ.get("CUEVY_PUBLIC_URL", "http://localhost:8791").rstrip("/")
 CALENDAR_DAYS = 7
 
+# The public server (an https address) refuses development tokens and hides the test tools
+# (the ?replay audio file). CUEVY_TEST_TOOLS=1 shows them on a staging server.
+PUBLIC = PUBLIC_URL.startswith("https://")
+TEST_TOOLS = os.environ.get("CUEVY_TEST_TOOLS", "" if PUBLIC else "1") == "1"
+
 # Limits (02 4.5, 01 F13): a month's meeting time per account, one meeting at a time.
 MONTHLY_MINUTES = 1800
 LIVE_MEETING_IDLE_S = 15 * 60     # a meeting that took a token this recently is still "in progress"

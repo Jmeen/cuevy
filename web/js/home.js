@@ -212,7 +212,9 @@ export async function openHome({ onStart }) {
   };
 
   api('GET', '/v1/notice').then((text) => { $('#notice-text').textContent = text.text; }).catch(() => {});
-  if (new URLSearchParams(location.search).has('replay')) $('#replay-field').hidden = false;
+  if (new URLSearchParams(location.search).has('replay')) {  // a test tool, off on the public server
+    api('GET', '/v1/auth/options').then((options) => { $('#replay-field').hidden = !options.replay; }).catch(() => {});
+  }
   await Promise.all([showCalendar(), showDecks(), showPast()]);
   await suggest();
 }
