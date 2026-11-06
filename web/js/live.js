@@ -1,8 +1,9 @@
 // Screen 2, the live dashboard (01 2.2). Wires the microphone, the Gemini Live connection,
-// the server's event stream, the big card and the captions. The goal-answer board on the
-// right comes in S2; with coaching off (라이트) the card area is hidden too.
+// the server's event stream, the big card, the captions and the goal-answer board. With
+// coaching off (라이트) the card and the board are hidden.
 
 import { $, api, element } from './api.js';
+import { BoardView } from './board.js';
 import { openAudio } from './capture.js';
 import { mountCaptions } from './captions.js';
 import { CardView } from './card.js';
@@ -19,7 +20,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   const stream = new EventSource(`/v1/meetings/${meetingId}/stream`);
   const early = [];
   let handle = (name, data) => early.push([name, data]);
-  ['turn', 'translation', 'card_start', 'card_line', 'card_end', 'resync'].forEach((name) => {
+  ['turn', 'translation', 'card_start', 'card_line', 'card_end', 'board', 'suggest', 'resync'].forEach((name) => {
     stream.addEventListener(name, (event) => handle(name, JSON.parse(event.data)));
   });
   stream.addEventListener('open', () => handle('resync', {}));
@@ -33,6 +34,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   const reportShown = (texts) => api('POST', `/v1/meetings/${meetingId}/shown`, { texts: texts.slice(0, 10) }).catch(() => {});
   const card = new CardView($('#card'), { onShown: reportShown, visible: () => meeting.coaching });
   const captions = mountCaptions('#captions', meetingId);
+  const board = new BoardView($('#board'), meetingId, { onJump: (seq) => captions.jump(seq) });
 
   function merge(fresh) {
     fresh.turns.forEach((turn) => {
@@ -40,6 +42,9 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
       if (turn.translation) captions.translation({ seq: turn.seq, text: turn.translation });
     });
     card.restore(fresh.cards, (seq) => captions.text(seq));
+    board.update(fresh);
+    card.suggest(fresh.suggestion || {});
+    board.suggest(fresh.suggestion);
   }
   merge(snapshot);
   snapshot.notes.forEach((note) => captions.note(note.t, note.text));
@@ -60,6 +65,8 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
     card_start: (data) => card.start(data),
     card_line: (data) => { if (!card.line(data)) missed(); },
     card_end: (data) => { if (!card.end(data)) sync(); },  // its start was missed: the snapshot has it now
+    board: (data) => board.update(data),
+    suggest: (data) => { card.suggest(data); board.suggest(data); },
     resync: () => sync(),
   };
   let missedTimer = null;

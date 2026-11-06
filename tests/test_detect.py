@@ -24,8 +24,8 @@ def test_language():
 
 def test_read_off_screen_marks_the_seller():
     shown = ["지금 쓰시는 계정 관리 도구는 어떤 건가요?"]
-    assert detect.tags("지금 쓰시는 계정 관리 도구는 어떤 건가요", shown) == ["S"]
-    assert detect.tags("SSO는 SAML로 되나요?", shown) == []
+    assert detect.tags("지금 쓰시는 계정 관리 도구는 어떤 건가요", shown) == (["S"], [])
+    assert detect.tags("SSO는 SAML로 되나요?", shown) == ([], [])
 
 
 def test_answer_candidates():

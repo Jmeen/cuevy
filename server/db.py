@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS cards(id TEXT PRIMARY KEY, meeting TEXT NOT NULL, kin
     heard_seq INTEGER, verdict TEXT, lines TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]',
     created REAL NOT NULL, done REAL, dropped TEXT, follow TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS notes(meeting TEXT NOT NULL, t REAL NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS goals(meeting TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+    label TEXT NOT NULL, question TEXT NOT NULL, done_when TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open', summary TEXT NOT NULL DEFAULT '', seq INTEGER,
+    quote TEXT NOT NULL DEFAULT '', asked_seq INTEGER, user_edited INTEGER NOT NULL DEFAULT 0,
+    final INTEGER NOT NULL DEFAULT 0, next_question TEXT NOT NULL DEFAULT '', updated REAL,
+    PRIMARY KEY(meeting, id));
 CREATE TABLE IF NOT EXISTS events(meeting TEXT, name TEXT NOT NULL, value REAL, at REAL NOT NULL);
 """
 
@@ -51,7 +57,8 @@ def _open(path, schema):
     return connection
 
 
-ADDED_COLUMNS = {"cards": [("follow", "TEXT NOT NULL DEFAULT ''")]}
+ADDED_COLUMNS = {"cards": [("follow", "TEXT NOT NULL DEFAULT ''")],
+                 "meetings": [("planned_minutes", "INTEGER NOT NULL DEFAULT 60")]}
 
 
 def _add_columns(connection):

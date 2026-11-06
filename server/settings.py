@@ -39,6 +39,25 @@ SHOWN_MATCH = 0.6                 # n-gram containment that marks a turn as read
 SHOWN_WINDOW_S = 120
 SEARCH_FLOOR = 1.0                # BM25 score a "~요" sentence needs to be a question candidate
 ANSWERS_PER_MINUTE = 12           # breakage guard, not a cost control
+GOAL_MATCH = 0.6                  # containment that marks a turn as the seller asking a goal question (G)
+DECK_OVERLAP = 0.5                # share of a turn's trigrams found in the deck, with 저희 제품… (D)
+DECK_OVERLAP_ALONE = 0.75         # … or this much without it
+NEAR_VOICE = False                # N: louder cluster of the meeting's turns; on only if S0 T2 says the RMS splits
+NEAR_VOICE_MIN_TURNS = 10
+
+# Goal tracking (02 5.4, 6.3)
+TRACK_EVERY_S = 45.0              # a call at most this long after the last, when there is new talk
+TRACK_LULL_S = 8.0                # … or this long after the last sentence (an answer ended, the room went quiet)
+TRACK_MIN_GAP_S = 10.0
+TRACKS_PER_HOUR = 80
+TRACK_OVERLAP_S = 60.0            # earlier talk sent again with the new turns
+SUMMARY_CHARS = 40
+ECHO_WINDOW_S = 120.0             # a number the seller said this recently, repeated, is no answer
+MIN_GOALS, MAX_GOALS = 1, 7
+
+# Next question (01 기능 4)
+SUGGEST_REPEAT_S = 180.0
+EMPHASIS_BEFORE_END_S = 600.0
 
 # Cards (01 2.2, F10)
 CARD_DEADLINE_S = 8.0

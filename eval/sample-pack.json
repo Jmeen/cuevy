@@ -1,0 +1,26 @@
+{
+  "name": "형식 예시 (합성, 골든 세트 아님)",
+  "goals": [
+    {"id": "budget", "label": "예산", "question": "올해 이 영역 예산은 어느 정도로 보고 계세요?", "done_when": "금액 범위나 예산 확보 여부를 고객이 말함"},
+    {"id": "timeline", "label": "도입 시기", "question": "언제쯤 도입을 생각하고 계세요?", "done_when": "도입 목표 시점을 고객이 말함"},
+    {"id": "current_tool", "label": "현재 쓰는 도구", "question": "지금은 어떤 도구로 관리하고 계세요?", "done_when": "지금 쓰는 도구나 방식을 고객이 말함"}
+  ],
+  "deck": [
+    "큐비는 SSO를 SAML 2.0으로 지원하며 Enterprise 플랜에 포함됩니다. 감사 로그는 1년 보관합니다. Enterprise 플랜은 월 100만원입니다."
+  ],
+  "turns": [
+    {"seq": 1, "t": 0, "speaker": "seller", "text": "오늘 시간 내주셔서 감사합니다", "rms_db": -18},
+    {"seq": 2, "t": 6, "speaker": "seller", "text": "지금은 어떤 도구로 관리하고 계세요?", "rms_db": -19},
+    {"seq": 3, "t": 11, "speaker": "customer", "text": "지금은 엑셀로 팀별로 따로 관리하고 있어요", "rms_db": -31},
+    {"seq": 4, "t": 18, "speaker": "customer", "text": "SSO 되나요?", "rms_db": -30},
+    {"seq": 5, "t": 22, "speaker": "seller", "text": "저희 제품은 SSO를 SAML 2.0으로 지원하며 Enterprise 플랜에 포함됩니다", "rms_db": -18},
+    {"seq": 6, "t": 30, "speaker": "seller", "text": "Enterprise 플랜은 월 100만원입니다", "rms_db": -19},
+    {"seq": 7, "t": 34, "speaker": "customer", "text": "월 100만원이요? 생각보다 괜찮네요", "rms_db": -30},
+    {"seq": 8, "t": 52, "speaker": "seller", "text": "올해 이 영역 예산은 어느 정도로 보고 계세요?", "rms_db": -18},
+    {"seq": 9, "t": 57, "speaker": "customer", "text": "예산은 아직 정해지지 않았고 내년 상반기에 편성할 것 같아요", "rms_db": -32},
+    {"seq": 10, "t": 70, "speaker": "seller", "text": "그럼 도입은 언제쯤으로 보세요?", "rms_db": -19},
+    {"seq": 11, "t": 75, "speaker": "customer", "text": "빠르면 내년 1분기에 시작하고 싶어요", "rms_db": -31}
+  ],
+  "shown": [],
+  "truth": {"budget": "partial", "timeline": "secured", "current_tool": "secured"}
+}

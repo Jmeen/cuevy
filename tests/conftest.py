@@ -6,13 +6,18 @@ from server import conversation_pipeline, llm, settings
 
 
 class FakeBackend:
-    """Answers by rules the test sets: ``stream_text`` for cards, ``translate`` for translation."""
+    """Answers by rules the test sets: ``stream_text`` for cards, ``translation`` for
+    translation, ``track_reply`` and ``wrapup_reply`` for goal tracking. ``prompts`` has the
+    card prompts, ``completions`` every other one."""
 
     def __init__(self):
         self.stream_text = "V: notq\n"
         self.stream_delay = 0.0
         self.prompts = []
         self.translation = "번역문"
+        self.track_reply = "{}"
+        self.wrapup_reply = "{}"
+        self.completions = []
 
     async def stream(self, prompt, max_tokens):
         import asyncio
@@ -23,8 +28,10 @@ class FakeBackend:
             yield line
 
     async def complete(self, prompt, max_tokens):
-        self.prompts.append(prompt)
-        return self.translation
+        self.completions.append(prompt)
+        if "[번역할 발화]" in prompt:
+            return self.translation
+        return self.wrapup_reply if "[전체 대화]" in prompt else self.track_reply
 
     def live_token(self, config):
         self.live_config = config

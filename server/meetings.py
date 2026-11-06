@@ -1,11 +1,11 @@
-"""Meeting lifecycle, notes and the snapshot a reopened page loads. The result screen and
-Markdown export come in S4."""
+"""Meeting lifecycle, goal items, notes and the snapshot a reopened page loads. The result
+screen and Markdown export come in S4."""
 
 import json
 import time
 import uuid
 
-from server import db, settings
+from server import answer_tracking, db, settings
 
 NOTICE_VERSION = "2026-11-s1"
 
@@ -15,21 +15,23 @@ class NotFound(LookupError):
 
 
 def create(account_id, customer="", title="", language="ko", translate=False, coaching=True,
-           deck_ids=(), notice_ok=False):
+           deck_ids=(), notice_ok=False, goals=(), planned_minutes=60):
     if not notice_ok:
         raise ValueError("참석자에게 큐비 사용을 알렸는지 확인해 주세요.")
     if language not in settings.LANGUAGE_CODES:
         raise ValueError("지원하지 않는 미팅 언어예요.")
     meeting_id = uuid.uuid4().hex[:12]
     now = time.time()
+    items = answer_tracking.normalize_goals(goals)  # none given: the default five (01 F4)
     with db.account(account_id) as connection:
         known = {row["id"] for row in connection.execute("SELECT id FROM decks")}
         decks = [deck for deck in deck_ids if deck in known]
         connection.execute(
-            "INSERT INTO meetings(id, customer, title, language, translate, coaching, deck_ids, started, status)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO meetings(id, customer, title, language, translate, coaching, deck_ids, started, status,"
+            " planned_minutes) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (meeting_id, customer[:200], title[:200], language, int(bool(translate) and language != "ko"),
-             int(bool(coaching)), json.dumps(decks), now, "live"))
+             int(bool(coaching)), json.dumps(decks), now, "live", max(5, min(int(planned_minutes), 480))))
+        answer_tracking.create(connection, meeting_id, items)
     with db.control() as connection:
         connection.execute("INSERT INTO notice_acceptances(account, meeting, version, at) VALUES (?,?,?,?)",
                            (account_id, meeting_id, NOTICE_VERSION, now))
@@ -88,14 +90,16 @@ def snapshot(account_id, meeting_id):
         notes = db.rows(connection.execute("SELECT t, text FROM notes WHERE meeting = ? ORDER BY t", (meeting_id,)))
     for card in cards:
         card["lines"], card["pages"] = json.loads(card["lines"]), json.loads(card["pages"])
-    return {"meeting": meeting, "turns": turns, "cards": cards, "notes": notes}
+    goals = answer_tracking.load(account_id, meeting_id)
+    return {"meeting": meeting, "turns": turns, "cards": cards, "notes": notes, "goals": goals,
+            "gauge": answer_tracking.gauge(goals)}
 
 
 def delete(account_id, meeting_id):
     get(account_id, meeting_id)
     with db.account(account_id) as connection:
         connection.execute("BEGIN")
-        for table in ("turns", "cards", "notes", "events"):
+        for table in ("turns", "cards", "notes", "events", "goals"):
             connection.execute(f"DELETE FROM {table} WHERE meeting = ?", (meeting_id,))
         connection.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,))
         connection.execute("COMMIT")

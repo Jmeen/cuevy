@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from server import conversation_pipeline as pipeline
-from server import db, deck, events, meetings, settings, tokens
+from server import answer_tracking, db, deck, events, meetings, settings, tokens
 
 HEARTBEAT_S = 15
 
@@ -31,6 +31,16 @@ async def lifespan(_app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
+@app.middleware("http")
+async def revalidate_web_files(request: Request, call_next):
+    """The page's own files are checked again on every load (ETag, so usually a 304): a new
+    version reaches every open browser instead of a cached old module next to a new server."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/v1/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -39,7 +49,20 @@ class Login(Strict):
     token: str = Field(max_length=200)
 
 
+class GoalIn(Strict):
+    label: str = Field(default="", max_length=40)
+    question: str = Field(default="", max_length=120)
+    done_when: str = Field(default="", max_length=120)
+
+
+class GoalEdit(Strict):
+    status: str | None = Field(default=None, pattern="^(open|partial|secured)$")
+    summary: str | None = Field(default=None, max_length=80)
+
+
 class NewMeeting(Strict):
+    goals: list[GoalIn] = Field(default_factory=list, max_length=settings.MAX_GOALS)
+    planned_minutes: int = Field(default=60, ge=5, le=480)
     customer: str = Field(default="", max_length=200)
     title: str = Field(default="", max_length=200)
     language: str = "ko"
@@ -170,6 +193,12 @@ def delete_deck(deck_id: str, account_id: str = Depends(account)):
         raise meetings.NotFound(deck_id)
 
 
+@app.get("/v1/goals/default")
+def default_goals(account_id: str = Depends(account)):
+    """The set a meeting gets when no goals are given (01 2.1), to start the editor from."""
+    return answer_tracking.normalize_goals([])
+
+
 @app.post("/v1/meetings")
 def new_meeting(body: NewMeeting, account_id: str = Depends(account)):
     try:
@@ -180,7 +209,15 @@ def new_meeting(body: NewMeeting, account_id: str = Depends(account)):
 
 @app.get("/v1/meetings/{meeting_id}")
 def meeting(meeting_id: str, account_id: str = Depends(account)):
-    return meetings.snapshot(account_id, meeting_id)
+    return {**meetings.snapshot(account_id, meeting_id), "suggestion": pipeline.suggestion(account_id, meeting_id)}
+
+
+@app.post("/v1/meetings/{meeting_id}/goals/{goal_id}", status_code=204)
+async def edit_goal(meeting_id: str, goal_id: str, body: GoalEdit, account_id: str = Depends(account)):
+    meetings.get(account_id, meeting_id)
+    if not answer_tracking.edit(account_id, meeting_id, goal_id, body.status, body.summary):
+        raise meetings.NotFound(goal_id)
+    await pipeline.goals_edited(account_id, meeting_id)
 
 
 @app.post("/v1/meetings/{meeting_id}/token")
@@ -228,9 +265,10 @@ def event(meeting_id: str, body: Event, account_id: str = Depends(account)):
 
 
 @app.post("/v1/meetings/{meeting_id}/end", status_code=204)
-def end(meeting_id: str, account_id: str = Depends(account)):
+async def end(meeting_id: str, account_id: str = Depends(account)):
     meetings.end(account_id, meeting_id)
     pipeline.close(account_id, meeting_id)
+    pipeline.finish(account_id, meeting_id)
 
 
 @app.delete("/v1/meetings/{meeting_id}", status_code=204)

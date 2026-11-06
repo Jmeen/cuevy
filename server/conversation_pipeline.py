@@ -11,7 +11,7 @@ import json
 import time
 from collections import defaultdict, deque
 
-from server import db, deck, detect, events, llm, meetings, rag, search, settings, tasks
+from server import answer_tracking, coach, db, deck, detect, events, llm, meetings, rag, search, settings, tasks
 
 QUEUE_SIZE = 500
 
@@ -49,14 +49,22 @@ hub = Hub()
 
 class Live:
     """In-memory helpers of a meeting in progress: pages and their index, what the screen
-    showed lately (signal ``S``), running work, answer rate."""
+    showed lately (signal ``S``), running work, answer rate, when goals were last tracked and
+    the next-question coach."""
 
-    def __init__(self, pages):
+    def __init__(self, pages, planned_end=None):
         self.pages = pages
         self.index = search.Index(pages) if pages else None
+        self.deck_trigrams = detect.deck_grams(pages)
         self.shown = deque()        # (time, text) the page reported as on screen
         self.tasks = set()
         self.answer_times = deque()
+        self.coach = coach.Coach(planned_end)
+        self.last_track = time.monotonic()  # of the last track call; the start counts as one
+        self.tracked_seq = 0        # turns up to this one were in a track call
+        self.track_times = deque()
+        self.tracking = False
+        self.lull_at = None         # monotonic time the room counts as quiet, while a waiter runs
 
     def run(self, coroutine):
         task = asyncio.create_task(coroutine)
@@ -77,8 +85,14 @@ _live = {}
 def _state(account_id, meeting):
     key = (account_id, meeting["id"])
     if key not in _live:
-        _live[key] = Live(deck.meeting_pages(account_id, meeting["deck_ids"]))
+        planned_end = meeting["started"] + 60 * meeting.get("planned_minutes", 60)
+        _live[key] = Live(deck.meeting_pages(account_id, meeting["deck_ids"]), planned_end)
     return _live[key]
+
+
+def suggestion(account_id, meeting_id):
+    state = _live.get((account_id, meeting_id))
+    return state.coach.current if state else None
 
 
 def close(account_id, meeting_id):
@@ -125,7 +139,11 @@ async def receive_turn(account_id, meeting_id, seq, text, t_start, t_end, rms_db
     if not text:
         return False
     state = _state(account_id, meeting)
-    turn_tags = detect.tags(text, state.recent_shown())
+    goals = answer_tracking.load(account_id, meeting_id)
+    with db.account(account_id) as connection:
+        earlier_rms = [row[0] for row in connection.execute("SELECT rms_db FROM turns WHERE meeting = ?", (meeting_id,))] \
+            if settings.NEAR_VOICE else ()
+    turn_tags, asked = detect.tags(text, state.recent_shown(), goals, state.deck_trigrams, rms_db, earlier_rms)
     lang = detect.language(text)
     with db.account(account_id) as connection:
         stored = connection.execute(
@@ -138,8 +156,145 @@ async def receive_turn(account_id, meeting_id, seq, text, t_start, t_end, rms_db
     await hub.publish((account_id, meeting_id), "turn", turn)
     if meeting["translate"]:
         state.run(_translate(account_id, meeting, turn))
-    if meeting["coaching"] and state.pages:
+    if not meeting["coaching"]:
+        return True
+    # The seller asked a goal question, or said the suggested one: mark it asked ("질문함").
+    said = state.coach.heard(text)
+    if said and said not in asked:
+        asked.append(said)
+    if asked:
+        answer_tracking.mark_asked(account_id, meeting_id, asked, turn["seq"])
+        await _publish_board(account_id, meeting_id)
+    if said:
+        await hub.publish((account_id, meeting_id), "suggest", {})
+    if state.pages:
         _maybe_answer(account_id, meeting, state, turn, forced=False, waited=_waited(t_end, sent_at, clock_offset))
+    _schedule_track(account_id, meeting_id, state)
+    await _emphasis(account_id, meeting_id, state)
+    return True
+
+
+async def _publish_board(account_id, meeting_id, goals=None):
+    goals = goals if goals is not None else answer_tracking.load(account_id, meeting_id)
+    await hub.publish((account_id, meeting_id), "board", {"goals": goals, "gauge": answer_tracking.gauge(goals)})
+
+
+async def goals_edited(account_id, meeting_id):
+    """The person corrected the board: show it, and drop a suggestion for a goal now settled."""
+    goals = answer_tracking.load(account_id, meeting_id)
+    await _publish_board(account_id, meeting_id, goals)
+    state = _live.get((account_id, meeting_id))
+    if state and state.coach.settle(goals):
+        await hub.publish((account_id, meeting_id), "suggest", {})
+
+
+async def _emphasis(account_id, meeting_id, state):
+    suggestion_ = state.coach.emphasis(answer_tracking.load(account_id, meeting_id), time.time())
+    if suggestion_:
+        await hub.publish((account_id, meeting_id), "suggest", suggestion_)
+
+
+def _schedule_track(account_id, meeting_id, state):
+    """``track`` runs 45 s after the last call at the latest, or once the room has been quiet
+    for 8 s (a customer's answer ended, or nobody spoke), whichever comes first (02 5.4)."""
+    if time.monotonic() - state.last_track >= settings.TRACK_EVERY_S:
+        state.run(_track(account_id, meeting_id, state))
+        return
+    waiting = state.lull_at is not None
+    state.lull_at = time.monotonic() + settings.TRACK_LULL_S
+    if not waiting:
+        state.run(_after_lull(account_id, meeting_id, state))
+
+
+async def _after_lull(account_id, meeting_id, state):
+    def due():  # quiet long enough, and not too soon after the last call
+        return max(state.lull_at, state.last_track + settings.TRACK_MIN_GAP_S)
+    while state.lull_at is not None and time.monotonic() < due():
+        await asyncio.sleep(max(0.01, due() - time.monotonic()))
+    state.lull_at = None
+    await _track(account_id, meeting_id, state)
+
+
+async def _track(account_id, meeting_id, state):
+    now = time.monotonic()
+    if state.tracking or now - state.last_track < settings.TRACK_MIN_GAP_S:
+        return
+    while state.track_times and now - state.track_times[0] > 3600:
+        state.track_times.popleft()
+    if len(state.track_times) >= settings.TRACKS_PER_HOUR:
+        events.record(account_id, meeting_id, "track_rate_limited", 1)
+        return
+    try:
+        meeting = meetings.live(account_id, meeting_id)
+    except meetings.NotFound:
+        return
+    if not meeting["coaching"]:
+        return
+    with db.account(account_id) as connection:
+        new = db.rows(connection.execute("SELECT seq, t_start, text, tags FROM turns WHERE meeting = ? AND seq > ?"
+                                         " ORDER BY seq", (meeting_id, state.tracked_seq)))
+        if not new:
+            return
+        window = db.rows(connection.execute(
+            "SELECT seq, t_start, text, tags FROM turns WHERE meeting = ? AND seq <= ? AND t_start >= ? ORDER BY seq",
+            (meeting_id, state.tracked_seq, new[0]["t_start"] - settings.TRACK_OVERLAP_S))) + new
+    state.tracking, state.last_track = True, now
+    state.track_times.append(now)
+    started = time.monotonic()
+    try:
+        goals = answer_tracking.load(account_id, meeting_id)
+        reply = answer_tracking.parse(await llm.complete(tasks.track(goals, window, new[0]["seq"]), 800))
+        state.tracked_seq = new[-1]["seq"]
+        changed, dropped = answer_tracking.apply(account_id, meeting_id, reply.get("goals"), window)
+        events.record(account_id, meeting_id, "track_s", time.monotonic() - started)
+        if dropped:
+            events.record(account_id, meeting_id, "track_dropped", len(dropped))
+        goals = answer_tracking.load(account_id, meeting_id)
+        if changed:
+            await _publish_board(account_id, meeting_id, goals)
+        if state.coach.settle(goals):
+            await hub.publish((account_id, meeting_id), "suggest", {})
+        offered = state.coach.offer(reply.get("next"), goals, time.time())
+        if offered:
+            await hub.publish((account_id, meeting_id), "suggest", offered)
+    except Exception:  # noqa: BLE001 - the board keeps its last state; the next call tries again
+        events.record(account_id, meeting_id, "track_failed", 1)
+    finally:
+        state.tracking = False
+
+
+_finishing = set()
+
+
+def finish(account_id, meeting_id):
+    """After the end: ``wrapup`` judges every goal again on the whole transcript (02 5.4). It
+    runs apart from the meeting's live work, which the end has cancelled."""
+    task = asyncio.get_running_loop().create_task(wrapup(account_id, meeting_id))
+    _finishing.add(task)
+    task.add_done_callback(_finishing.discard)
+    return task
+
+
+async def wrapup(account_id, meeting_id):
+    meeting = meetings.get(account_id, meeting_id)
+    if not meeting["coaching"]:
+        return False  # a lite meeting makes its result only on request (S4)
+    goals = answer_tracking.load(account_id, meeting_id)
+    with db.account(account_id) as connection:
+        turns = db.rows(connection.execute("SELECT seq, t_start, text, tags FROM turns WHERE meeting = ? ORDER BY seq",
+                                           (meeting_id,)))
+    if not goals or not turns:
+        return False
+    started = time.monotonic()
+    try:
+        reply = answer_tracking.parse(await llm.complete(tasks.wrapup(goals, turns), 1500))
+    except Exception:  # noqa: BLE001 - the meeting's own judgement stays
+        events.record(account_id, meeting_id, "wrapup_failed", 1)
+        return False
+    answer_tracking.apply(account_id, meeting_id, reply.get("goals"), turns, final=True)
+    answer_tracking.store_next_questions(account_id, meeting_id, reply.get("next_questions"))
+    events.record(account_id, meeting_id, "wrapup_s", time.monotonic() - started)
+    await _publish_board(account_id, meeting_id)
     return True
 
 
@@ -193,9 +348,13 @@ def _maybe_answer(account_id, meeting, state, turn, forced, waited):
     async def publish(name, data):
         await hub.publish(key, name, data)
 
+    pending = [f"{goal['label']}: {goal['question']}" for goal in answer_tracking.load(account_id, meeting["id"])
+               if goal["status"] != "secured"]
+
     async def run():
         context = [item for item in recent if item["seq"] <= turn["seq"]]
-        card, seconds = await rag.answer(store, publish, turn["seq"], turn["text"], pages, context, deadline=deadline)
+        card, seconds = await rag.answer(store, publish, turn["seq"], turn["text"], pages, context, pending,
+                                         deadline=deadline)
         events.record(account_id, meeting["id"], f"answer_{card.verdict or 'failed'}_s", seconds)
 
     state.run(run())

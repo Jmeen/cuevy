@@ -1,0 +1,209 @@
+"""Goal answers (01 기능 3, 02 5.4, 6.3): which of the meeting's goal items the customer has
+answered, with a one-line summary and the turn it came from.
+
+The model proposes (``track`` during the meeting, ``wrapup`` at the end); the code decides.
+A proposal changes a goal only if its evidence is a real turn that says what is quoted, was
+not the seller's own talk (tags S, G, D), is no praise or supposition, does not just repeat a
+number the seller said, and is not the goal question itself. A status never goes down, and a
+goal the person edited is left alone.
+
+Knows nothing of HTTP or the provider: it gets turns and model text, and returns changes.
+"""
+
+import json
+import re
+import time
+
+from server import db, detect, settings
+
+STATUSES = ("open", "partial", "secured")
+SELLER_TAGS = set("SGD")
+# 01 2.1 기본 세트: what a first meeting needs, used when the person sets no goals.
+DEFAULT_GOALS = [
+    ("budget", "예산", "올해 이 영역 예산은 어느 정도로 보고 계세요?", "금액 범위나 예산 확보 여부를 고객이 말함"),
+    ("timeline", "도입 시기", "언제쯤 도입을 생각하고 계세요?", "도입 목표 시점이나 일정을 고객이 말함"),
+    ("decision", "결정 과정", "도입 결정은 어떤 과정으로, 누가 하세요?", "결정권자나 승인 단계를 고객이 말함"),
+    ("current_tool", "현재 쓰는 도구", "지금은 이 일을 어떻게, 어떤 도구로 하고 계세요?", "지금 쓰는 도구나 방식을 고객이 말함"),
+    ("pain", "가장 큰 문제", "지금 방식에서 가장 불편한 점이 뭐예요?", "고객이 겪는 구체적인 문제를 말함"),
+]
+# 01 2.2: praise, backchannel and supposition are no answers (현행 evidence_allowed).
+NOT_EVIDENCE = re.compile(r"^(?:네|예|아|오)?[,\s]*(?:좋(?:네요|아요|습니다|겠네요)|훌륭|멋지|대단|감사|그렇군요|알겠습니다)"
+                          r"|만약|[가-힣][다라]면(?![가-힣])|\bif\b|\bsuppose\b|\bwould be nice\b", re.I)
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+LATIN = re.compile(r"[A-Za-z][A-Za-z0-9+\-]{1,}")
+
+
+def normalize_goals(items):
+    """The person's goal items, or the default set when there are none."""
+    goals = []
+    for position, item in enumerate(items or []):
+        label = detect.normalized(item.get("label", ""))[:40]
+        question = detect.normalized(item.get("question", ""))[:120]
+        if not (label or question):
+            continue
+        goals.append({"id": f"g{position + 1}", "label": label or question[:20], "question": question or label,
+                      "done_when": detect.normalized(item.get("done_when", ""))[:120]})
+    if not goals:
+        goals = [{"id": key, "label": label, "question": question, "done_when": done}
+                 for key, label, question, done in DEFAULT_GOALS]
+    return goals[: settings.MAX_GOALS]
+
+
+def create(connection, meeting_id, goals):
+    for position, goal in enumerate(goals):
+        connection.execute("INSERT INTO goals(meeting, id, position, label, question, done_when) VALUES (?,?,?,?,?,?)",
+                           (meeting_id, goal["id"], position, goal["label"], goal["question"], goal["done_when"]))
+
+
+def load(account_id, meeting_id):
+    with db.account(account_id) as connection:
+        rows = db.rows(connection.execute("SELECT * FROM goals WHERE meeting = ? ORDER BY position", (meeting_id,)))
+    for row in rows:
+        row.pop("meeting", None)
+        row["user_edited"], row["final"] = bool(row["user_edited"]), bool(row["final"])
+    return rows
+
+
+def gauge(goals):
+    secured = sum(1 for goal in goals if goal["status"] == "secured")
+    return {"secured": secured, "total": len(goals), "percent": round(100 * secured / len(goals)) if goals else 0}
+
+
+def parse(text):
+    """The model's JSON, tolerating a code fence around it. Anything else is no proposal."""
+    text = (text or "").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return {}
+    try:
+        value = json.loads(text[start:end + 1])
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _compact(text):
+    return re.sub(r"[\s.,!?~·\"'“”‘’]+", "", detect.normalized(text).lower())
+
+
+def _echoed(quote, turn, turns):
+    """A number in the quote that a seller turn (S, D) said shortly before: the customer only
+    said it back ("월 50만원이요?")."""
+    numbers = {n.replace(",", "") for n in NUMBER.findall(quote)}
+    if not numbers:
+        return False
+    for earlier in turns:
+        if earlier["seq"] >= turn["seq"] or turn["t_start"] - earlier["t_start"] > settings.ECHO_WINDOW_S:
+            continue
+        if set(earlier.get("tags") or "") & set("SD"):
+            if numbers & {n.replace(",", "") for n in NUMBER.findall(earlier["text"])}:
+                return True
+    return False
+
+
+def check(proposal, goal, turns):
+    """One proposed goal update after the 6.3 checks: the update to apply, or None with why.
+    ``turns`` are the turns the model saw, by order."""
+    status = proposal.get("status")
+    if status not in STATUSES or status == "open":
+        return None, "no_status"
+    by_seq = {turn["seq"]: turn for turn in turns}
+    try:
+        seq = int(proposal.get("seq"))
+    except (TypeError, ValueError):
+        return None, "no_seq"
+    turn = by_seq.get(seq)
+    if turn is None:
+        return None, "unknown_seq"
+    quote = detect.normalized(proposal.get("quote", ""))
+    if not quote or _compact(quote) not in _compact(turn["text"]):
+        return None, "quote_not_in_turn"
+    tags = set(turn.get("tags") or "")
+    if tags & SELLER_TAGS:
+        return None, "seller_turn"
+    if goal.get("asked_seq") == seq or detect.containment(quote, goal.get("question", "")) >= settings.GOAL_MATCH:
+        return None, "goal_question"  # the question itself, even where G was missed
+    if NOT_EVIDENCE.search(quote):
+        return None, "not_evidence"
+    if _echoed(quote, turn, turns):
+        return None, "echoed_number"
+    if "N" in tags and status == "secured":  # a near voice may be the seller: at most partial
+        status = "partial"
+    summary = detect.normalized(proposal.get("summary", ""))[: settings.SUMMARY_CHARS + 10]
+    words = {n.replace(",", "") for n in NUMBER.findall(summary)} | {w.lower() for w in LATIN.findall(summary)}
+    held = {n.replace(",", "") for n in NUMBER.findall(quote)} | {w.lower() for w in LATIN.findall(quote)}
+    if not summary or not words <= held:
+        summary = quote[: settings.SUMMARY_CHARS]
+    return {"status": status, "summary": summary, "seq": seq, "quote": quote[:200]}, None
+
+
+def apply(account_id, meeting_id, proposals, turns, final=False):
+    """Check and store the proposals. Returns (changed goal ids, dropped reasons)."""
+    goals = {goal["id"]: goal for goal in load(account_id, meeting_id)}
+    changed, dropped = [], []
+    now = time.time()
+    with db.account(account_id) as connection:
+        for proposal in proposals if isinstance(proposals, list) else []:
+            if not isinstance(proposal, dict):
+                continue
+            goal = goals.get(str(proposal.get("id", "")))
+            if goal is None or goal["user_edited"]:
+                continue
+            update, reason = check(proposal, goal, turns)
+            if update is None:
+                if reason not in {"no_status"}:
+                    dropped.append(reason)
+                continue
+            if STATUSES.index(update["status"]) < STATUSES.index(goal["status"]):
+                continue  # never down: secured stays secured
+            if (update["status"], update["seq"]) == (goal["status"], goal["seq"]):
+                continue
+            connection.execute("UPDATE goals SET status = ?, summary = ?, seq = ?, quote = ?, updated = ?, final = ?"
+                               " WHERE meeting = ? AND id = ?",
+                               (update["status"], update["summary"], update["seq"], update["quote"], now, int(final),
+                                meeting_id, goal["id"]))
+            changed.append(goal["id"])
+        if final:
+            connection.execute("UPDATE goals SET final = 1 WHERE meeting = ?", (meeting_id,))
+    return changed, dropped
+
+
+def store_next_questions(account_id, meeting_id, items):
+    """What to ask next time, for goals not secured (wrapup)."""
+    goals = {goal["id"]: goal for goal in load(account_id, meeting_id)}
+    with db.account(account_id) as connection:
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            goal = goals.get(str(item.get("goal", "")))
+            question = detect.normalized(item.get("question", ""))[:120]
+            if goal and question and goal["status"] != "secured":
+                connection.execute("UPDATE goals SET next_question = ? WHERE meeting = ? AND id = ?",
+                                   (question, meeting_id, goal["id"]))
+
+
+def edit(account_id, meeting_id, goal_id, status=None, summary=None):
+    """The person corrected a goal. It is not overwritten afterwards."""
+    if status is not None and status not in STATUSES:
+        raise ValueError("bad status")
+    with db.account(account_id) as connection:
+        row = connection.execute("SELECT id FROM goals WHERE meeting = ? AND id = ?", (meeting_id, goal_id)).fetchone()
+        if not row:
+            return False
+        if status is not None:
+            connection.execute("UPDATE goals SET status = ? WHERE meeting = ? AND id = ?", (status, meeting_id, goal_id))
+        if summary is not None:
+            connection.execute("UPDATE goals SET summary = ? WHERE meeting = ? AND id = ?",
+                               (detect.normalized(summary)[:80], meeting_id, goal_id))
+        connection.execute("UPDATE goals SET user_edited = 1, updated = ? WHERE meeting = ? AND id = ?",
+                           (time.time(), meeting_id, goal_id))
+    return True
+
+
+def mark_asked(account_id, meeting_id, goal_ids, seq):
+    """The seller asked these goal questions (tag G, or read the suggested one aloud)."""
+    with db.account(account_id) as connection:
+        for goal_id in goal_ids:
+            connection.execute("UPDATE goals SET asked_seq = ? WHERE meeting = ? AND id = ? AND asked_seq IS NULL",
+                               (seq, meeting_id, goal_id))

@@ -1,5 +1,5 @@
-// Screen 1 for S1: decks and a new meeting. Calendar, the deck brief and goal answers come in
-// S3 (01 2.1).
+// Screen 1: decks and a new meeting with its goal answers (질문 + 완료 조건, 01 F4), started
+// from the default five. Calendar and the deck brief's suggestions come in S3 (01 2.1).
 
 import { $, api, element } from './api.js';
 
@@ -33,8 +33,31 @@ export async function openHome({ onStart }) {
     } catch (error) { message.textContent = error.message; }
   };
 
+  const rows = $('#goal-rows');
+  const MAX_GOALS = 7;
+  function goalRow(goal = {}) {
+    const row = element('li', { class: 'goal-row' },
+      element('input', { name: 'goal-label', maxlength: '40', placeholder: '항목 (예: 예산)', value: goal.label || '', 'aria-label': '항목' }),
+      element('input', { name: 'goal-question', maxlength: '120', placeholder: '물을 질문', value: goal.question || '', 'aria-label': '물을 질문' }),
+      element('input', { name: 'goal-done', maxlength: '120', placeholder: '무엇을 들으면 확보인가', value: goal.done_when || '', 'aria-label': '완료 조건' }),
+      element('button', { type: 'button', class: 'link', 'aria-label': '항목 빼기', onclick: () => { row.remove(); syncAdd(); } }, '빼기'));
+    return row;
+  }
+  const syncAdd = () => { $('#goal-add').hidden = rows.children.length >= MAX_GOALS; };
+  $('#goal-add').onclick = () => { rows.append(goalRow()); syncAdd(); };
+  const defaults = await api('GET', '/v1/goals/default').catch(() => []);
+  rows.replaceChildren(...defaults.map((goal) => goalRow(goal)));
+  syncAdd();
+  const goals = () => [...rows.children].map((row) => ({
+    label: row.querySelector('[name=goal-label]').value.trim(),
+    question: row.querySelector('[name=goal-question]').value.trim(),
+    done_when: row.querySelector('[name=goal-done]').value.trim(),
+  })).filter((goal) => goal.label || goal.question);
+
   const form = $('#meeting-form');
   const language = form.elements.language;
+  const lite = form.elements.lite;
+  lite.onchange = () => { $('#goal-editor').hidden = lite.checked; };  // nothing is tracked in a lite meeting
   const syncTranslate = () => { form.elements.translate.closest('label').hidden = language.value === 'ko'; };
   language.onchange = syncTranslate;
   syncTranslate();
@@ -47,7 +70,9 @@ export async function openHome({ onStart }) {
         customer: form.elements.customer.value.trim(),
         language: language.value,
         translate: form.elements.translate.checked,
-        coaching: !form.elements.lite.checked,
+        coaching: !lite.checked,
+        goals: goals(),
+        planned_minutes: Math.min(480, Math.max(5, Number(form.elements.minutes.value) || 60)),
         deck_ids: decks,
         notice_ok: form.elements.notice.checked,
       });

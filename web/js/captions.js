@@ -45,6 +45,15 @@ export class Captions {
     });
   }
 
+  jump(seq) {
+    // From the board: the turn a goal's answer came from, shown and marked for a moment.
+    const found = this.lines.get(seq);
+    if (!found) return;
+    found.line.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    found.line.classList.add('jumped');
+    setTimeout(() => found.line.classList.remove('jumped'), 2500);
+  }
+
   text(seq) {
     const found = this.lines.get(seq);
     return found ? found.line.querySelector('.original').textContent : '';

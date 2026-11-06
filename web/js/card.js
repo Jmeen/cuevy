@@ -3,6 +3,9 @@
 // as chips, opened only by a tap. A card the server drops (8 s passed) leaves the screen.
 // What actually reaches the screen is reported back (signal S: the seller reading it aloud).
 // "찾는 중" shows when the live caption looks like a question. No sound, no blinking.
+// With no answer to show (none, or its 20 s are over), the card holds the suggested next
+// question (01 기능 4). A new suggestion waits while someone is talking (a live caption in
+// the last 3 s), so the card does not change under a customer's answer.
 
 import { element } from './api.js';
 import { onTick } from './clock.js';
@@ -10,6 +13,7 @@ import { onTick } from './clock.js';
 const HOLD_MS = 20000;
 const SEARCHING_MS = 3000;
 const RESTORE_MS = 20000;
+const TALKING_MS = 3000;
 const QUESTION = /(\?|나요|까요|가요|죠|는요|은요|습니까|인가요|되나요|있나요|어때요|얼마|언제|어떻게|무엇|뭐|몇|궁금|\bhow\b|\bwhat\b|\bdo you\b|\bcan\b|ですか|ますか)/i;
 
 export class CardView {
@@ -21,12 +25,30 @@ export class CardView {
     this.current = null;
     this.chips = [];
     this.searchingUntil = 0;
+    this.suggestion = null;   // {goal, label, question, emphasis}
+    this.waiting = undefined; // a suggestion (or null to clear) held while someone talks
+    this.heardAt = 0;
+    this.reportedQuestion = '';
+    this.mode = '';
     onTick((now) => this.tick(now));
     this.render();
   }
 
   interim(text) {
+    this.heardAt = Date.now();
     if (QUESTION.test(text) && !this.busy()) { this.searchingUntil = Date.now() + SEARCHING_MS; this.render(); }
+  }
+
+  suggest(data) {
+    const next = data && data.question ? data : null;
+    if (Date.now() - this.heardAt < TALKING_MS) { this.waiting = next; return; }
+    this.waiting = undefined;
+    this.suggestion = next;
+    this.render();
+  }
+
+  showsSuggestion() {
+    return Boolean(this.suggestion) && (!this.current || !this.busy());
   }
 
   busy() {
@@ -94,6 +116,7 @@ export class CardView {
 
   reveal() {
     // The card area came back (coaching on again): what is on it now counts as shown.
+    if (this.showsSuggestion()) { this.reportedQuestion = ''; this.render(); return; }
     const card = this.current;
     if (!card) return;
     if (card.lines.length) card.readingSince = Date.now();  // its 20 s start now, not while hidden
@@ -138,13 +161,26 @@ export class CardView {
 
   tick(now) {
     if (this.searchingUntil && now > this.searchingUntil) { this.searchingUntil = 0; this.render(); }
+    if (this.waiting !== undefined && now - this.heardAt >= TALKING_MS) this.suggest(this.waiting);
+    if ((this.showsSuggestion() ? 'suggest' : 'card') !== this.mode) this.render();  // an answer's 20 s ended
+  }
+
+  renderSuggestion(root) {
+    const { label, question, emphasis } = this.suggestion;
+    root.append(
+      element('p', { class: 'card-heard' }, emphasis ? `곧 끝나요 · 아직 못 받은 답: ${label}` : `지금 물어보기 좋은 질문 · ${label}`),
+      element('div', { class: 'card-answer' }, element('p', {}, question)));
+    if (this.reportedQuestion !== question) { this.reportedQuestion = question; this.report([question]); }
   }
 
   render() {
     const root = this.root;
     root.replaceChildren();
     const card = this.current;
-    if (!card) {
+    this.mode = this.showsSuggestion() ? 'suggest' : 'card';
+    if (this.mode === 'suggest') {
+      this.renderSuggestion(root);
+    } else if (!card) {
       root.append(element('p', { class: 'card-empty' },
         this.searchingUntil ? '찾는 중…' : '고객 질문이 들리면 덱에서 답을 찾아 여기에 띄워요.'));
     } else {
@@ -153,14 +189,14 @@ export class CardView {
           ? element('a', { class: 'chip', href: `/v1/decks/${card.page.deck}/file#page=${card.page.no}`, target: '_blank', rel: 'noopener' }, `근거 ${card.page.text}`)
           : element('span', { class: 'chip' }, `근거 ${card.page.text}`),
         card.quote ? element('span', { class: 'quote' }, ` “${card.quote}”`) : null) : null;
-      root.append(
+      root.append(...[  // append() would print a missing part as "null"
         card.heard ? element('p', { class: 'card-heard' }, `들은 질문: “${card.heard}”`) : null,
         element('div', { class: 'card-answer' }, card.lines.length
           ? card.lines.map((line) => element('p', {}, line))
           : element('p', { class: 'muted' }, '답을 찾는 중…')),
         source,
         card.follow ? element('p', { class: 'card-follow' }, element('strong', {}, '이어서 '), card.follow) : null,
-      );
+      ].filter(Boolean));
       if (this.searchingUntil) root.append(element('p', { class: 'muted small' }, '다음 질문 찾는 중…'));
     }
     if (this.chips.length) {
