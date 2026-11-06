@@ -265,3 +265,23 @@ test('a text that comes after its turn was given up on goes to no other turn', a
     Date.now = realNow;
   }
 });
+
+test('a turn dropped because too many wait takes its session with it', async () => {
+  sockets.length = 0;
+  const { transcriber, finals, statuses } = make();
+  await transcriber.start(1);
+  await flushAsync();
+  await sockets[0].ready();
+  await sockets[0].serve({ serverContent: { turnComplete: true } });  // the session sends them
+  for (let i = 0; i < 7; i++) speak(transcriber, 1);    // seven turns, no text yet: turn 1 is dropped
+  assert.equal(statuses.filter(([state]) => state === 'gap').length, 1);
+  await sockets[0].serve({ serverContent: { inputTranscription: { text: 'late turn 1' } } });
+  await sockets[0].serve({ serverContent: { turnComplete: true } });
+  assert.deepEqual(finals, []);                         // not given to turn 2
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  await sockets[1].ready();                             // turns 2..7 go again, in order
+  assert.equal(sockets[1].kinds().filter((k) => k === 'start').length, 6);
+  await sockets[1].serve({ serverContent: { inputTranscription: { text: 'two' } } });
+  assert.deepEqual(finals.map((f) => [f.seq, f.text]), [[2, 'two']]);
+  await transcriber.abort();
+});

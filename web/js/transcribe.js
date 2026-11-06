@@ -190,8 +190,17 @@ export class Transcriber {
     while (this.unfinished.length > MAX_UNFINISHED) {
       const oldest = this.unfinished.find((turn) => turn !== this.turn);
       if (!oldest) break;
-      this.finish(oldest);
+      this.giveUp(oldest);
     }
+  }
+
+  giveUp(turn) {
+    // A turn given up on (too many waiting, no text in time, no turnComplete in time) leaves
+    // its session unable to tell whose text comes next: what it says may still be about this
+    // turn. So the session goes, and its other turns go again to a new one.
+    const session = turn.session;
+    this.finish(turn);
+    if (session) this.abandon(session);
   }
 
   // Text back ---------------------------------------------------------------------------------
@@ -243,10 +252,7 @@ export class Transcriber {
       if (!turn.ended || !turn.session || turn.done) continue;
       const settled = turn.text && now - turn.heardAt > SETTLE_MS;
       const lost = !turn.text && now - turn.endedAt > LOST_MS;
-      if (!settled && !lost) continue;
-      const session = turn.session;
-      this.finish(turn);
-      this.abandon(session);  // what it says next may still be about this turn
+      if (settled || lost) this.giveUp(turn);
     }
     for (const session of [...this.sessions]) {
       const busy = session.pending.length || (this.turn && this.turn.session === session);

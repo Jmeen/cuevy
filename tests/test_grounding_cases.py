@@ -17,8 +17,7 @@ GOOD = [(PRICE, "Enterprise 플랜은 월 100만원입니다"), (PRICE, "최대 
         (CRYPTO, "AES-256으로 암호화해 국내 리전에 저장"), (CERT, "ISMS-P 인증 보유, 2025년 취득"),
         (CRM, "Salesforce·HubSpot 기본 연동"), (CRM, "다른 CRM은 API로 연동 가능"),
         (ONBOARD, "도입은 평균 2주 걸립니다"), (ONBOARD, "온보딩 교육은 무료 제공"),
-        (ONPREM, "설치형은 Enterprise 플랜에서만 제공, 별도 견적"), (SLA, "가용성 99.9% SLA 보장"),
-        (KEEP, "데이터 보관 기간은 3년")]
+        (ONPREM, "설치형은 Enterprise 플랜에서만 제공, 별도 견적"), (KEEP, "데이터 보관 기간은 3년")]
 BAD = [(PRICE, "Enterprise 플랜은 월 50만원"), (ONBOARD, "도입은 무료입니다"), (ONPREM, "설치형도 제공합니다"),
        (SLA, "SLA 99.99% 보장"), (KEEP, "데이터는 영구 보관합니다"),
        ("기본 가격은 100만원, 추가 가격은 100원입니다.", "기본 가격은 100원입니다"),
@@ -46,6 +45,22 @@ BAD += [("SSO는 유료로 지원합니다.", "SSO는 무료로 지원합니다.
         (TIERS, "Pro 플랜은 무료"), (TIERS, "Basic 플랜은 월 5만원"), ("SCIM은 지원하지 않습니다.", "SCIM 지원"),
         (LOGS, "감사 로그 1년 보관, 연장 가능"), ("SSO is available on the Enterprise plan only.", "SSO는 모든 플랜에서 가능")]
 
+# Review 5: values of another clause, conditions cut off, 못/안/…하면, words the page lacks.
+RETENTION = "SSO의 보관 기간은 1년이며 SCIM의 보관 기간은 2년입니다."
+EXCEPT_BASIC = "Basic을 제외하고 SSO를 지원합니다."
+SIGNED = "연간 계약을 체결하면 SSO를 지원합니다."
+GOOD += [(RETENTION, "SSO의 보관 기간은 1년입니다."), (EXCEPT_BASIC, "Basic을 제외하고 SSO를 지원합니다."),
+         (SIGNED, "연간 계약을 체결하면 SSO를 지원합니다."), ("데이터를 암호화하여 저장합니다.", "암호화된 데이터를 저장합니다."),
+         ("SSO를 설정하는데 추가 비용은 없습니다.", "SSO 설정에 추가 비용은 없습니다."),
+         ("SSO는 비용 없이 이용 가능합니다.", "SSO는 무료로 이용 가능합니다."),
+         ("SSO는 지원하지 못합니다.", "SSO는 지원하지 않습니다.")]
+BAD += [(RETENTION, "SSO의 보관 기간은 2년입니다."), (EXCEPT_BASIC, "SSO를 지원합니다."), (SIGNED, "SSO를 지원합니다."),
+        ("SSO는 연동 가능합니다.", "SSO는 해지 가능합니다."), ("SSO는 해외에서만 지원합니다.", "SSO는 국내에서만 지원합니다."),
+        ("SSO는 지원하지 못합니다.", "SSO는 지원합니다."), ("SSO는 지원 안 합니다.", "SSO는 지원합니다.")]
+# Right, but refused on purpose: a word the page does not have (가용성) cannot be checked.
+# The answer prompt asks for the deck's own words, so such lines should be rare.
+REFUSED_BY_DESIGN = [(SLA, "가용성 99.9% SLA 보장")]
+
 
 @pytest.mark.parametrize(("page", "line"), GOOD)
 def test_good_lines_pass(page, line):
@@ -54,4 +69,9 @@ def test_good_lines_pass(page, line):
 
 @pytest.mark.parametrize(("page", "line"), BAD)
 def test_wrong_lines_fail(page, line):
+    assert grounded(line, page) is None
+
+
+@pytest.mark.parametrize(("page", "line"), REFUSED_BY_DESIGN)
+def test_words_the_page_lacks_are_refused(page, line):
     assert grounded(line, page) is None

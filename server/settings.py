@@ -42,8 +42,6 @@ ANSWERS_PER_MINUTE = 12           # breakage guard, not a cost control
 
 # Cards (01 2.2, F10)
 CARD_DEADLINE_S = 8.0
-# Without the page's clock offset the network time is unknown; this much is assumed for it.
-UNMEASURED_NETWORK_S = 1.0
 ANSWER_CHARS = 70                 # two answer lines together
 FOLLOW_UP_CHARS = 35
 

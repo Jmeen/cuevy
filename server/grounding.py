@@ -1,18 +1,19 @@
 """Whether an answer line says what its page says (02 5.2 줄 검증). Code, not a model: the
 last line of defence against a wrong number or a dropped condition reaching the customer.
 
-Each clause of the line must lean on one clause of the page (or on a whole sentence whose
-clauses all say the same kind of thing). It leans on it when:
+Each clause of the line must lean on one clause of the page. A clause that only sets a
+condition or an exception ("Basic을 제외하고", "계약을 체결하면") stays with the clause it
+governs. A line clause leans on a page clause when:
 - its numbers and Latin names are in it, and a number with a unit keeps unit and scale
   (100원 is not 100만원, "1 year" is 1년), next to the words the line puts before it;
 - the things that turn a claim around are the same on both sides, both ways: negation,
   "only" (에서만), "except" (제외), a condition (계약 시, 경우), free or paid, and the period
   of a price (월 100만원 is not 연 100만원). The line may not drop one the page clause has nor
   add one it lacks, and what it restricts or conditions is what the page does;
-- in the page's own language its Korean words are there too (as such or said the same way;
-  half of them when a number or name already ties the clause to the page, all of them when
-  nothing does); in another language each Korean word must be backed by a page word through a
-  small glossary, and the line needs a number or name to stand on.
+- every Korean word of it is there too, as such or said the same way (SAME_MEANING). A word
+  the page does not have cannot be checked, so the line fails; the answer prompt asks for the
+  deck's own wording for this reason. In another language each Korean word must be backed by
+  a page word through a small glossary, and the line needs a number or name to stand on.
 
 Returns the passage the line leans on, or None. What it cannot catch: a paraphrase that keeps
 every checked token and still changes the meaning. That is measured on the golden set (S2).
@@ -31,22 +32,27 @@ QUANTITY = re.compile(r"\d+(?:[.,]\d+)*(?:\s*(?:천|만|억|조|(?:k|m|b)(?![a-z
 # A comma between digits (1,000) belongs to the number.
 CLAUSE_END = re.compile(r"(?:,(?!\d)|(?<!\d),|[;，、])\s*|\s+(?:및|그리고|and|but)\s+"
                         r"|(?:(?<=하며)|(?<=되며)|(?<=이며)|(?<=으며)|(?<=하고)|(?<=되고)|(?<=이고)|(?<=않고)|(?<=없고)"
-                        r"|(?<=지만)|(?<=는데)|(?<=으나))\s+", re.I)
+                        r"|(?<=지만)|(?<=으나))\s+", re.I)
 SENTENCE_END = re.compile(r"(?<=[.!?。])\s+|\n+|\s*[•·|]\s*")
 LINE_SENTENCE_END = re.compile(r"(?<=[.!?。])\s+|\n+")
 NOT_HANGUL_BEFORE = r"(?<![0-9가-힣])"
 NOT_HANGUL_AFTER = r"(?![가-힣])"
 # What turns a claim around. Each must be the same in the line and the clause it leans on.
 TURNS = {
-    "neg": re.compile(r"없|않|불가|미지원|미제공|미포함|안\s?됩|안\s?돼|\bnot\b|\bno\b|n't|unsupported|\bwithout\b", re.I),
+    "neg": re.compile(r"없|않|불가|미지원|미제공|미포함|(?<![가-힣])못\s?[가-힣]|지\s?못|(?<![가-힣])안\s?(?:되|돼|됨|합|해|함|하)"
+                      r"|\bnot\b|\bno\b|n't|unsupported|\bwithout\b|\bcannot\b", re.I),
     "only": re.compile(r"에서만|에만|만\s?(?:지원|가능|제공|사용|해당)|한정|전용|\bonly\b|\bexclusive(?:ly)?\b", re.I),
     "except": re.compile(r"제외|외에는|말고|\bexcept\b|\bexcluding\b|\bother than\b", re.I),
     "cond": re.compile(r"경우|조건|" + NOT_HANGUL_BEFORE + r"시(?:에는|에)?" + NOT_HANGUL_AFTER
-                       + r"|(?:할|일|될)\s?때|(?<![가-힣])단[,\s]|\bif\b|\bwhen\b|\bunless\b|\bprovided\b|\bupon\b", re.I),
+                       + r"|(?:할|일|될)\s?때|(?:하|되|이|으|시|라)면(?=\s|,|$)|(?<![가-힣])단[,\s]"
+                       r"|\bif\b|\bwhen\b|\bunless\b|\bprovided\b|\bupon\b", re.I),
     "free": re.compile(r"무료|무상|공짜|\bfree\b|\bno charge\b", re.I),
     "paid": re.compile(r"유료|유상|과금|(?:별도|추가)\s?(?:비용|요금)|\bpaid\b|\bextra (?:cost|charge|fee)\b", re.I),
 }
 MARKED = ("only", "except", "cond")  # what these restrict must be what the page restricts
+# "No cost" is free, not a negation: 비용 없이 이용 가능 and 무료로 이용 가능 say the same.
+NO_COST = re.compile(r"(?:추가\s?|별도\s?)?(?:비용|요금)(?:은|이|도)?\s?(?:없이|없습니다|없어요|없음|없고|없으며|들지\s?않[가-힣]*)"
+                     r"|\bno (?:extra |additional )?(?:cost|charge|fee)\b|\bat no cost\b", re.I)
 PERIODS = {
     "month": re.compile(NOT_HANGUL_BEFORE + r"월" + NOT_HANGUL_AFTER + r"|월간|매월|매달|월별|\bmonthly\b|per month|/mo(?:nth)?\b", re.I),
     "year": re.compile(NOT_HANGUL_BEFORE + r"연" + NOT_HANGUL_AFTER + r"|연간|매년|" + NOT_HANGUL_BEFORE + r"년간"
@@ -59,17 +65,21 @@ UNIT_NAMES = [("years", "년"), ("year", "년"), ("months", "개월"), ("month",
               ("seats", "명"), ("seat", "명"), ("퍼센트", "%"), ("$", "달러")]
 # Endings and particles cut from a Korean word before it is looked up, longest first.
 SUFFIXES = sorted(["입니다", "합니다", "됩니다", "습니다", "드립니다", "했습니다", "됐습니다", "하여", "해서", "하며",
-                   "되며", "되고", "하는", "되는", "하실", "되실", "해", "해요", "돼요", "이에요", "예요", "에서만",
+                   "되며", "되고", "하는", "되는", "하실", "되실", "된다", "한다", "된", "해", "해요", "돼요", "이에요", "예요", "에서만",
                    "에서는", "에서", "에게", "으로는", "으로", "로는", "에는", "에도", "에만", "까지", "부터", "하고",
                    "이고", "이며", "할", "될", "만", "은", "는", "이", "가", "을", "를", "도", "의", "에", "와", "과",
                    "로", "요", "고"], key=len, reverse=True)
 ENDINGS_ALONE = {"입니다", "합니다", "됩니다", "습니다", "있습니다", "드립니다", "해요", "돼요", "예요", "이에요", "있어요",
-                 "있으며", "있고", "까지", "부터", "으로", "에서", "에게", "처럼"}
+                 "있으며", "있고", "까지", "부터", "으로", "에서", "에게", "처럼",
+                 "현재",  # says nothing about the product
+                 # negation is checked as a turn, not as a word
+                 "않습니다", "않아요", "않고", "않으며", "못합니다", "못해요", "없습니다", "없어요", "없이", "없고", "없으며"}
 # The same thing said another way in an answer line and on a page.
 SAME_MEANING = {"가능": ["할 수", "수 있", "가능"], "다른": ["그 외", "기타", "다른"], "보유": ["취득", "획득", "보유"],
                 "제공": ["제공", "드립", "포함"], "걸립": ["소요", "걸립"], "소요": ["걸립", "소요"],
-                "받을": ["제공", "받"], "받으실": ["제공", "받"], "이용": ["이용", "사용", "쓸 수"], "사용": ["사용", "이용"]}
-WORD_SHARE = 0.5  # of an answer line's Korean words that a Korean page must back
+                "받을": ["제공", "받"], "받으실": ["제공", "받"], "이용": ["이용", "사용", "쓸 수"], "사용": ["사용", "이용"],
+                "무료": ["무료", "무상", "비용 없", "비용은 없", "비용이 없", "요금 없", "요금은 없"], "최대": ["최대", "까지"],
+                "기간": ["기간", "년간", "개월간", "일간", "동안"]}
 MIN_ANCHORS_ACROSS_LANGUAGES = 1
 # Korean words an answer to a non-Korean page may use, with the page words that back them.
 # A Korean word not listed here cannot be checked against such a page, so the line fails.
@@ -130,27 +140,38 @@ def sentences(text):
     return [part.strip() for part in SENTENCE_END.split(normalized(text)) if len(part.strip()) >= 2] or [normalized(text)]
 
 
+def _governs(part):
+    """The part belongs with what follows: it only sets a condition or exception for it
+    (제외하고, 체결하면), or it is one item of a list ("Salesforce, HubSpot과 연동")."""
+    words = part.split()
+    return bool(words) and (len(words) == 1 or bool(TURNS["except"].search(words[-1]) or TURNS["cond"].search(words[-1])))
+
+
 def clauses(sentence):
-    return [part.strip() for part in CLAUSE_END.split(sentence) if part.strip()]
+    """The sentence cut where one claim ends; a part that governs the next stays with it."""
+    merged = []
+    for part in (part.strip() for part in CLAUSE_END.split(sentence)):
+        if not part:
+            continue
+        if merged and _governs(merged[-1]):
+            merged[-1] = f"{merged[-1]} {part}"
+        else:
+            merged.append(part)
+    return merged
 
 
 def turns(text):
     """What in the text turns a claim around, and the period of a price in it."""
+    text = NO_COST.sub(" 무료 ", text)
     found = {name for name, pattern in TURNS.items() if pattern.search(text)}
     return found, {name for name, pattern in PERIODS.items() if pattern.search(text)}
 
 
 def _units(page_text):
-    """The page's clauses, and each sentence whose clauses all turn the same way (so its
-    words may be used together without borrowing another clause's negation or condition),
-    each with the sentence it is from."""
-    units = []
-    for sentence in sentences(page_text):
-        parts = clauses(sentence) or [sentence]
-        units.extend((part, sentence) for part in parts)
-        if len(parts) > 1 and len({frozenset(turns(part)[0]) for part in parts}) == 1:
-            units.append((sentence, sentence))
-    return units
+    """The page's clauses, each with the sentence it is from. Words of two clauses never make
+    one claim, even when both say the same kind of thing ("SSO의 보관 기간은 1년이며 SCIM의
+    보관 기간은 2년" gives no "SSO … 2년")."""
+    return [(part, sentence) for sentence in sentences(page_text) for part in (clauses(sentence) or [sentence])]
 
 
 def _contains(passage, token):
@@ -214,14 +235,10 @@ def _turns_agree(clause, unit, page):
     return True
 
 
-def _backed(unit, words, anchored):
-    """The clause's Korean words are in the unit (as such or said the same way): at least
-    WORD_SHARE of them when a number or name already ties the clause to it, all of them when
-    nothing does. A clause made of words the page never uses fails."""
-    if not words:
-        return True
-    found = sum(1 for word in words if any(_contains(unit, form) for form in SAME_MEANING.get(word, [word])))
-    return found / len(words) >= (WORD_SHARE if anchored else 1.0)
+def _backed(unit, words):
+    """Every Korean word of the clause is in the unit, as such or said the same way. Half of
+    them was not enough: "SSO는 해지 가능" leaned on "SSO는 연동 가능"."""
+    return all(any(_contains(unit, form) for form in SAME_MEANING.get(word, [word])) for word in words)
 
 
 def _unit_for(clause, units, page, same_language):
@@ -235,7 +252,7 @@ def _unit_for(clause, units, page, same_language):
             continue
         words = _content_words(clause)
         if same_language:
-            if not _backed(unit, words, anchored=bool(_words(clause) or _numbers(clause))):
+            if not _backed(unit, words):
                 continue
         elif not all(any(_contains(unit, english) for english in GLOSSARY.get(word, ())) for word in words):
             continue

@@ -107,15 +107,14 @@ def _recent(account_id, meeting_id, limit=8):
 
 
 def _waited(t_end, sent_at, clock_offset):
-    """Seconds since the question ended, or None when it cannot be told. With ``clock_offset``
-    (server clock minus the page's) the end is put on the server's clock, so time on the
-    network counts too; without it, the time until the page sent the turn (``sent_at``, page
-    clock) plus an assumed network time. A turn with neither gets no card by itself."""
-    if clock_offset is not None:
-        return max(0.0, time.time() - (float(t_end) + float(clock_offset)))
-    if sent_at is not None:
-        return max(0.0, float(sent_at) - float(t_end)) + settings.UNMEASURED_NETWORK_S
-    return None
+    """Seconds since the question ended, on the server's clock, or None when it cannot be
+    told. ``clock_offset`` (server clock minus the page's) puts the end on the server's clock,
+    so time on the network counts. Without it no bound holds (an assumed network time did not:
+    a request 10 s on the way still looked fresh), so the turn gets no card by itself; a tap
+    still asks. ``sent_at`` is kept for the record only."""
+    if clock_offset is None:
+        return None
+    return max(0.0, time.time() - (float(t_end) + float(clock_offset)))
 
 
 async def receive_turn(account_id, meeting_id, seq, text, t_start, t_end, rms_db=None, sent_at=None,

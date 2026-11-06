@@ -71,14 +71,16 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
 
   // The server's clock minus ours, from the quickest of three round trips: turns carry it so
   // the server counts the 8 s from the end of the question, network time included. Measured
-  // again every 5 s until it works; starting waits for it a little (without it the server
-  // assumes a network time instead).
+  // again every 5 s until it works, each try given up after 3 s; starting waits for it a
+  // little. Without it the server makes no card by itself (a tap still asks).
+  let closed = false;   // ended here: nothing new starts and the clock stops measuring
+  const within = (promise, ms) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
   let clockOffset = null;
   async function measureOnce() {
     let best = null;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3 && !closed; i++) {
       const sent = Date.now();
-      const reply = await api('GET', '/v1/time').catch(() => null);
+      const reply = await within(api('GET', '/v1/time').catch(() => null), 3000);
       const back = Date.now();
       if (!reply) continue;
       if (!best || back - sent < best.rtt) best = { rtt: back - sent, offset: reply.now - (sent + back) / 2000 };
@@ -87,7 +89,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
     return clockOffset !== null;
   }
   const clockReady = (async () => {
-    while (!(await measureOnce())) await new Promise((resolve) => setTimeout(resolve, 5000));
+    while (!closed && !(await measureOnce())) await new Promise((resolve) => setTimeout(resolve, 5000));
   })();
 
   // Finished sentences to the server, in order, retried until they arrive ------------------
@@ -140,26 +142,40 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   pauseButton.hidden = true;
   endButton.hidden = state === 'ended';
 
-  startButton.onclick = async () => {
+  // A start in progress is one promise; ending waits for it and then closes whatever it
+  // opened, so nothing opened after the end is left running.
+  let starting = null;
+  startButton.onclick = () => {
+    if (!starting) starting = begin().finally(() => { starting = null; });
+    return starting;
+  };
+  async function begin() {
     startButton.disabled = true;
     try {
-      await Promise.race([clockReady, new Promise((resolve) => setTimeout(resolve, 3000))]);
+      await within(clockReady, 3000);
+      if (closed) return;
       transcriber = makeTranscriber();
       await transcriber.start(firstSeq());
+      if (closed) return;
       audio = await openAudio((chunk) => transcriber.chunk(chunk), replayFile);
+      if (closed) return;
       audio.onEnded(() => { if (state === 'listening') setState('paused', '오디오가 끊겼어요'); });
       setState('listening', audio.kind === 'file' ? `재생: ${audio.label}` : '');
       startButton.hidden = true;
       pauseButton.hidden = false;
     } catch (error) {
       // Give back what was opened (Live session, clock, microphone) so a retry starts clean.
-      await transcriber.abort();
-      lastSeq = Math.max(lastSeq, transcriber.nextSeq - 1);  // numbers it used are not reused
+      if (transcriber) {
+        await transcriber.abort();
+        lastSeq = Math.max(lastSeq, transcriber.nextSeq - 1);  // numbers it used are not reused
+        transcriber = null;
+      }
       if (audio) { await audio.close().catch(() => {}); audio = null; }
+      if (closed) return;
       setState('error', error.message || '마이크를 열 수 없어요');
       startButton.disabled = false;
     }
-  };
+  }
   pauseButton.onclick = async () => {
     if (state === 'paused') {
       await audio.resume(); transcriber.resume(); setState('listening'); pauseButton.textContent = '일시정지';
@@ -170,6 +186,9 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   endButton.onclick = async () => {
     if (!confirm('미팅을 종료할까요?')) return;
     endButton.disabled = true;
+    closed = true;
+    startButton.hidden = true;
+    if (starting) await starting;  // a start under way finishes first; its pieces are closed below
     if (transcriber) await transcriber.stop();  // every turn is either sent or reported as a gap
     if (audio) await audio.close();
     while (outbox.length || flushing) await flush();  // all of them stored before the end
