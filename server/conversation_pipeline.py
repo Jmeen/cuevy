@@ -231,12 +231,12 @@ async def _track(account_id, meeting_id, state):
     if not meeting["coaching"]:
         return
     with db.account(account_id) as connection:
-        new = db.rows(connection.execute("SELECT seq, t_start, text, tags FROM turns WHERE meeting = ? AND seq > ?"
+        new = db.rows(connection.execute("SELECT seq, t_start, text, tags, translation FROM turns WHERE meeting = ? AND seq > ?"
                                          " ORDER BY seq", (meeting_id, state.tracked_seq)))
         if not new:
             return
         window = db.rows(connection.execute(
-            "SELECT seq, t_start, text, tags FROM turns WHERE meeting = ? AND seq <= ? AND t_start >= ? ORDER BY seq",
+            "SELECT seq, t_start, text, tags, translation FROM turns WHERE meeting = ? AND seq <= ? AND t_start >= ? ORDER BY seq",
             (meeting_id, state.tracked_seq, new[0]["t_start"] - settings.TRACK_OVERLAP_S))) + new
     state.tracking, state.last_track = True, now
     state.track_times.append(now)
@@ -248,7 +248,8 @@ async def _track(account_id, meeting_id, state):
         changed, dropped = answer_tracking.apply(account_id, meeting_id, reply.get("goals"), window)
         events.record(account_id, meeting_id, "track_s", time.monotonic() - started)
         if dropped:
-            events.record(account_id, meeting_id, "track_dropped", len(dropped))
+            for reason in dropped:  # by reason, to see which check refuses (e.g. track_dropped_echoed_number)
+                events.record(account_id, meeting_id, f"track_dropped_{reason}", 1)
         goals = answer_tracking.load(account_id, meeting_id)
         if changed:
             await _publish_board(account_id, meeting_id, goals)
@@ -281,7 +282,7 @@ async def wrapup(account_id, meeting_id):
         return False  # a lite meeting makes its result only on request (S4)
     goals = answer_tracking.load(account_id, meeting_id)
     with db.account(account_id) as connection:
-        turns = db.rows(connection.execute("SELECT seq, t_start, text, tags FROM turns WHERE meeting = ? ORDER BY seq",
+        turns = db.rows(connection.execute("SELECT seq, t_start, text, tags, translation FROM turns WHERE meeting = ? ORDER BY seq",
                                            (meeting_id,)))
     if not goals or not turns:
         return False
@@ -337,13 +338,13 @@ def _maybe_answer(account_id, meeting, state, turn, forced, waited):
     state.answer_times.append(now)
     key = (account_id, meeting["id"])
 
-    def store(card_id, heard_seq, verdict, lines, follow, sources, dropped):
+    def store(card_id, heard_seq, verdict, lines, follow, sources, dropped, refused=""):
         with db.account(account_id) as connection:
             connection.execute(
-                "INSERT INTO cards(id, meeting, kind, heard_seq, verdict, lines, follow, pages, created, done, dropped)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO cards(id, meeting, kind, heard_seq, verdict, lines, follow, pages, created, done, dropped,"
+                " refused) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (card_id, meeting["id"], "answer", heard_seq, verdict, json.dumps(lines, ensure_ascii=False),
-                 follow, json.dumps(sources, ensure_ascii=False), time.time(), time.time(), dropped))
+                 follow, json.dumps(sources, ensure_ascii=False), time.time(), time.time(), dropped, refused))
 
     async def publish(name, data):
         await hub.publish(key, name, data)

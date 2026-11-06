@@ -52,8 +52,10 @@ export class CardView {
   }
 
   busy() {
+    // A "덱에 없음" card holds nothing: a question the deck can answer takes its place at once
+    // (11-06 실측: a customer's remark became a none card and held two real answers back).
     const card = this.current;
-    if (!card) return false;
+    if (!card || card.status === 'none') return false;
     if (!card.readingSince) return card.status === 'streaming';  // waiting for its first line
     return Date.now() - card.readingSince < HOLD_MS;
   }

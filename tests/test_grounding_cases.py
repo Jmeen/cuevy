@@ -75,3 +75,10 @@ def test_wrong_lines_fail(page, line):
 @pytest.mark.parametrize(("page", "line"), REFUSED_BY_DESIGN)
 def test_words_the_page_lacks_are_refused(page, line):
     assert grounded(line, page) is None
+
+
+def test_a_page_sentence_said_back_whole_passes():
+    """Real model output (11-06 실측): the price sentence word for word was refused because
+    the unit of 100만원 counted as a word before 50명."""
+    page = "요금\nEnterprise 플랜은 월 100만원이며, 최대 50명까지 사용할 수 있습니다.\n연간 계약 시 2개월 요금을 할인합니다."
+    assert grounded("Enterprise 플랜은 월 100만원이며, 최대 50명까지 사용할 수 있습니다.", page)

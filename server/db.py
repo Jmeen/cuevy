@@ -57,7 +57,7 @@ def _open(path, schema):
     return connection
 
 
-ADDED_COLUMNS = {"cards": [("follow", "TEXT NOT NULL DEFAULT ''")],
+ADDED_COLUMNS = {"cards": [("follow", "TEXT NOT NULL DEFAULT ''"), ("refused", "TEXT NOT NULL DEFAULT ''")],
                  "meetings": [("planned_minutes", "INTEGER NOT NULL DEFAULT 60")]}
 
 

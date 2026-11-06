@@ -62,3 +62,39 @@ def test_slow_card_is_dropped(fake, monkeypatch):
     monkeypatch.setattr(settings, "CARD_DEADLINE_S", 0.2)
     _, events, stored = run(fake, "V: answer\nP: d1-12\nA: SAML 2.0 지원\n", delay=0.15)
     assert events[-1][1]["status"] == "dropped" and stored[0][6] == "dropped:timeout"
+
+
+ONPREM = [{"id": "d1-3", "label": "덱 p.3", "text": "연동과 도입\nSalesforce, HubSpot과 기본 연동됩니다.\n"
+           "설치형(On-premise)은 Enterprise 플랜에서만 제공되며 별도 견적입니다."}]
+
+
+def test_a_sentence_split_over_two_lines_is_checked_whole(fake):
+    fake.stream_text = "V: answer\nP: d1-3\nA: 설치형(On-premise)은 Enterprise\nA: 플랜에서만 제공되며 별도 견적입니다.\n"
+    stored = []
+
+    async def publish(name, data):
+        pass
+
+    asyncio.run(rag.answer(lambda *args: stored.append(args), publish, 1, "설치형 되나요?", ONPREM, []))
+    assert stored[0][2] == "answer" and stored[0][6] is None
+    assert stored[0][3] == ["설치형(On-premise)은 Enterprise", "플랜에서만 제공되며 별도 견적입니다."]
+
+
+def test_a_finished_line_that_drops_the_restriction_still_fails(fake):
+    fake.stream_text = "V: answer\nP: d1-3\nA: 설치형을 제공합니다.\nA: 별도 견적입니다.\n"
+    stored = []
+
+    async def publish(name, data):
+        pass
+
+    asyncio.run(rag.answer(lambda *args: stored.append(args), publish, 1, "설치형 되나요?", ONPREM, []))
+    assert stored[0][6] == "none:grounding"
+
+
+def test_a_heading_does_not_run_into_the_first_sentence():
+    from server.deck import _lines
+    from server.grounding import grounded
+    text = _lines("연동과 도입\nSalesforce, HubSpot과 기본 연동됩니다. 그 외 CRM은 API로 연동할 수 있습\n니다.\n도입까지 평균 2주가 걸립니다.")
+    assert text.splitlines()[0] == "연동과 도입"
+    assert "API로 연동할 수 있습 니다." in text  # a wrapped line joins the next
+    assert grounded("Salesforce, HubSpot과 기본 연동됩니다.", text)

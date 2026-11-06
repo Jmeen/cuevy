@@ -31,6 +31,16 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   root.classList.toggle('lite', !meeting.coaching);
   $('#live-title').textContent = meeting.customer || meeting.title || '미팅';
 
+  // Seconds from the end of a sentence (page clock) to when its text, answer or translation
+  // reached this screen: the latencies 02 5.2 and 5.3 budget for, measured where they are felt.
+  const ended = new Map();          // seq → t_end
+  const cardSeq = new Map();        // card id → heard seq
+  const timed = new Set();
+  const measure = (name, seq, key = `${name}:${seq}`) => {
+    if (!ended.has(seq) || timed.has(key)) return;
+    timed.add(key);
+    api('POST', `/v1/meetings/${meetingId}/events`, { name, value: Date.now() / 1000 - ended.get(seq) }).catch(() => {});
+  };
   const reportShown = (texts) => api('POST', `/v1/meetings/${meetingId}/shown`, { texts: texts.slice(0, 10) }).catch(() => {});
   const card = new CardView($('#card'), { onShown: reportShown, visible: () => meeting.coaching });
   const captions = mountCaptions('#captions', meetingId);
@@ -61,9 +71,12 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   // Events from the server ------------------------------------------------------------------
   const handlers = {
     turn: (turn) => captions.turn(turn),
-    translation: (data) => captions.translation(data),
-    card_start: (data) => card.start(data),
-    card_line: (data) => { if (!card.line(data)) missed(); },
+    translation: (data) => { captions.translation(data); measure('translation_after_end_s', data.seq); },
+    card_start: (data) => { cardSeq.set(data.id, data.heard_seq); card.start(data); },
+    card_line: (data) => {
+      if (!card.line(data)) missed();
+      if (data.kind === 'answer') measure('card_line_after_end_s', cardSeq.get(data.id), `card:${data.id}`);
+    },
     card_end: (data) => { if (!card.end(data)) sync(); },  // its start was missed: the snapshot has it now
     board: (data) => board.update(data),
     suggest: (data) => { card.suggest(data); board.suggest(data); },
@@ -127,7 +140,12 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   const makeTranscriber = () => new Transcriber({
     getToken: () => api('POST', `/v1/meetings/${meetingId}/token`),
     onInterim: (text) => { captions.interim(text); if (meeting.coaching) card.interim(text); },
-    onFinal: (turn) => { lastSeq = Math.max(lastSeq, turn.seq); outbox.push(turn); flush(); },
+    onFinal: (turn) => {
+      lastSeq = Math.max(lastSeq, turn.seq);
+      ended.set(turn.seq, turn.t_end);
+      measure('final_after_end_s', turn.seq);
+      outbox.push(turn); flush();
+    },
     onStatus: (next, detail) => {
       if (next === 'gap') captions.gap('이 구간은 전사되지 않았어요.');
       else setState(next, detail.message || '');

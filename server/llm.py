@@ -3,6 +3,8 @@ returns the whole text. Tests replace ``backend`` with a fake of the same two me
 
 from server import settings
 
+THINKING_ROOM = 1024
+
 
 class GeminiBackend:
     def __init__(self):
@@ -18,10 +20,14 @@ class GeminiBackend:
 
     @staticmethod
     def _config(max_tokens):
+        """Thinking cannot be switched off on these models: "low" is the lowest level (a budget
+        of 0 is refused with 400), and its tokens count against the output limit, so the limit
+        gets room for them on top of the answer's own."""
         from google.genai import types
         return types.GenerateContentConfig(
-            max_output_tokens=max_tokens, temperature=0.2,
-            thinking_config=types.ThinkingConfig(thinking_budget=0))
+            max_output_tokens=max_tokens + THINKING_ROOM, temperature=0.2,
+            thinking_config=types.ThinkingConfig(thinking_level="low"),
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
 
     async def stream(self, prompt, max_tokens):
         client = self._get()

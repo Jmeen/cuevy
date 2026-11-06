@@ -4,6 +4,17 @@ change them here, not in the modules that use them."""
 import os
 from pathlib import Path
 
+def _load_env_file(path=Path(__file__).resolve().parent.parent / ".env"):
+    """A local ``.env`` (git-ignored) for the developer's own keys. Real environment variables win."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name, sep, value = line.strip().partition("=")
+        if sep and name and not name.startswith("#"):
+            os.environ.setdefault(name.strip().removeprefix("export ").strip(), value.strip().strip("\"'"))
+
+
+_load_env_file()
 DATA_DIR = Path(os.environ.get("CUEVY_DATA", Path(__file__).resolve().parent.parent / "data"))
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -40,8 +51,8 @@ SHOWN_WINDOW_S = 120
 SEARCH_FLOOR = 1.0                # BM25 score a "~요" sentence needs to be a question candidate
 ANSWERS_PER_MINUTE = 12           # breakage guard, not a cost control
 GOAL_MATCH = 0.6                  # containment that marks a turn as the seller asking a goal question (G)
-DECK_OVERLAP = 0.5                # share of a turn's trigrams found in the deck, with 저희 제품… (D)
-DECK_OVERLAP_ALONE = 0.75         # … or this much without it
+DECK_OVERLAP = 0.25               # share of a turn's trigrams found in the deck, with 저희 제품… (D)
+DECK_OVERLAP_ALONE = 0.35         # … or this much without it. 11-06 실측(TTS 역할극 1회): 판매자 설명 0.36-0.67, 고객 질문 ≤0.30, 고객의 다른 말 0.00
 NEAR_VOICE = False                # N: louder cluster of the meeting's turns; on only if S0 T2 says the RMS splits
 NEAR_VOICE_MIN_TURNS = 10
 

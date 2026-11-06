@@ -1,0 +1,44 @@
+﻿[
+    {
+        "seq":  1,
+        "t":  1.6,
+        "end":  7.05,
+        "speaker":  "customer",
+        "text":  "Thanks for coming in today. We are looking at a few options this quarter."
+    },
+    {
+        "seq":  2,
+        "t":  8.65,
+        "end":  11.74,
+        "speaker":  "customer",
+        "text":  "Do you support single sign-on with SAML?"
+    },
+    {
+        "seq":  3,
+        "t":  13.34,
+        "end":  16.27,
+        "speaker":  "customer",
+        "text":  "How long do you keep the audit logs?"
+    },
+    {
+        "seq":  4,
+        "t":  17.87,
+        "end":  21.7,
+        "speaker":  "customer",
+        "text":  "Our budget for this is around fifty thousand dollars a year."
+    },
+    {
+        "seq":  5,
+        "t":  23.3,
+        "end":  26.94,
+        "speaker":  "customer",
+        "text":  "We would like to start before the end of March next year."
+    },
+    {
+        "seq":  6,
+        "t":  28.54,
+        "end":  31.39,
+        "speaker":  "customer",
+        "text":  "Can we install it on our own servers?"
+    }
+]

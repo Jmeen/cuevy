@@ -20,6 +20,24 @@ class DeckError(ValueError):
     """A deck that cannot be used, with the reason to show (Korean)."""
 
 
+def _lines(raw):
+    """A page's text with the line breaks that mean something: after a heading or a short
+    item, and after a finished sentence. A line the layout merely wrapped is joined to the next,
+    so a sentence stays one sentence; a heading never runs into the first sentence under it."""
+    lines = [" ".join(line.split()) for line in raw.splitlines()]
+    out = ""
+    for line in filter(None, lines):
+        if out and not out.endswith("\n"):
+            out += " "
+        out += line
+        if len(line) < SHORT_LINE or line[-1] in ".!?:。)":
+            out += "\n"
+    return out.strip()
+
+
+SHORT_LINE = 20  # characters: a line this short is a heading or an item, not a wrapped sentence
+
+
 def _pages(data):
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
@@ -35,7 +53,7 @@ def _pages(data):
             raise DeckError(f"PDF가 {count}쪽이에요. {settings.MAX_PAGES}쪽 이하로 나눠서 올려주세요.")
         pages, characters = [], 0
         for page in reader.pages:
-            text = " ".join((page.extract_text() or "").split())
+            text = _lines(page.extract_text() or "")
             characters += len(text)
             if characters > settings.MAX_DOC_CHARS:
                 raise DeckError(f"글이 너무 많아요. {settings.MAX_DOC_CHARS:,}자 이하로 나눠서 올려주세요.")

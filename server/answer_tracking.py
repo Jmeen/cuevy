@@ -89,17 +89,28 @@ def _compact(text):
 
 def _echoed(quote, turn, turns):
     """A number in the quote that a seller turn (S, D) said shortly before: the customer only
-    said it back ("월 50만원이요?")."""
-    numbers = {n.replace(",", "") for n in NUMBER.findall(quote)}
+    said it back ("월 50만원이요?"). Quantities are compared with their unit and scale: "1분기"
+    is not the "1년간" the seller said (11-06 실측 refused a real answer that way)."""
+    numbers = _quantities(quote)
     if not numbers:
         return False
     for earlier in turns:
         if earlier["seq"] >= turn["seq"] or turn["t_start"] - earlier["t_start"] > settings.ECHO_WINDOW_S:
             continue
-        if set(earlier.get("tags") or "") & set("SD"):
-            if numbers & {n.replace(",", "") for n in NUMBER.findall(earlier["text"])}:
-                return True
+        if set(earlier.get("tags") or "") & set("SD") and numbers & _quantities(earlier["text"]):
+            return True
     return False
+
+
+def _quantities(text):
+    """Number, scale and unit together, the rest of the word cut off (50만원이요 → 50만원);
+    a number without a known unit keeps the Korean word it is written with (1분기)."""
+    found = set()
+    for match in re.finditer(r"(\d+(?:[.,]\d+)*)\s*(천|만|억|조)?\s*([가-힣A-Za-z%$]*)", detect.normalized(text)):
+        number, scale, word = match.group(1).replace(",", ""), match.group(2) or "", match.group(3)
+        unit = next((u for u in ("원", "달러", "%", "명", "개월", "년", "분기", "주", "일", "시간", "배") if word.startswith(u)), word)
+        found.add(f"{number}{scale}{unit}")
+    return found
 
 
 def check(proposal, goal, turns):
@@ -132,7 +143,10 @@ def check(proposal, goal, turns):
         status = "partial"
     summary = detect.normalized(proposal.get("summary", ""))[: settings.SUMMARY_CHARS + 10]
     words = {n.replace(",", "") for n in NUMBER.findall(summary)} | {w.lower() for w in LATIN.findall(summary)}
-    held = {n.replace(",", "") for n in NUMBER.findall(quote)} | {w.lower() for w in LATIN.findall(quote)}
+    # The summary is Korean; for a turn in another language its translation holds the same
+    # numbers in Korean form ("$50,000" → "5만 달러").
+    source = f"{quote} {turn.get('translation') or ''}"
+    held = {n.replace(",", "") for n in NUMBER.findall(source)} | {w.lower() for w in LATIN.findall(source)}
     if not summary or not words <= held:
         summary = quote[: settings.SUMMARY_CHARS]
     return {"status": status, "summary": summary, "seq": seq, "quote": quote[:200]}, None

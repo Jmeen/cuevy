@@ -1,0 +1,11 @@
+{
+  "name": "Translation latency check (TTS, English customer)",
+  "turns": [
+    {"speaker": "customer", "text": "Thanks for coming in today. We are looking at a few options this quarter."},
+    {"speaker": "customer", "text": "Do you support single sign-on with SAML?"},
+    {"speaker": "customer", "text": "How long do you keep the audit logs?"},
+    {"speaker": "customer", "text": "Our budget for this is around fifty thousand dollars a year."},
+    {"speaker": "customer", "text": "We would like to start before the end of March next year."},
+    {"speaker": "customer", "text": "Can we install it on our own servers?"}
+  ]
+}

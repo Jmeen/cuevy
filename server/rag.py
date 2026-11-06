@@ -7,6 +7,7 @@ Knows nothing of HTTP: it gets a ``publish`` function for events.
 """
 
 import asyncio
+import re
 import time
 import uuid
 
@@ -14,6 +15,7 @@ from server import llm, settings, tasks
 from server.grounding import grounded
 
 VERDICTS = {"answer", "none", "notq", "mine"}
+FINISHED = re.compile(r"(?:다|요|죠|음|함|됨|[.!?。])[.!?。]?\s*$")
 NONE_LINE = "덱에 없음 · 확인 후 회신"
 
 
@@ -30,6 +32,8 @@ class Card:
         self.answer_lines = []
         self.follow = ""
         self.quote = ""
+        self.held = ""              # an unfinished answer line waiting for the one that ends it
+        self.refused = ""           # the line the grounding check refused, kept to see why
         self.started = False
         self.finished = False
 
@@ -57,15 +61,25 @@ class Card:
             self.page = page
             await self.publish("card_line", {"id": self.id, "kind": "page", "text": page["label"],
                                              "deck": page.get("deck"), "no": page.get("no")})
-        elif tag == "A" and self.verdict == "answer":
-            if len("".join(self.answer_lines) + value) > settings.ANSWER_CHARS * 1.3 or len(self.answer_lines) >= 2:
+        elif tag == "A" and self.verdict == "answer" and value:
+            if len("".join(self.answer_lines) + self.held + value) > settings.ANSWER_CHARS * 1.3 \
+                    or len(self.answer_lines) >= 2:
                 return True  # extra or overlong lines are left out, not shown
-            sentence = grounded(value, self.page["text"]) if self.page else None
+            claim = f"{self.held} {value}" if self.held else value
+            sentence = grounded(claim, self.page["text"]) if self.page else None
             if sentence is None:
+                # Half a sentence ("설치형은 Enterprise" / "플랜에서만 제공…") is checked with the
+                # line that finishes it, not alone.
+                if not self.held and not FINISHED.search(value):
+                    self.held = value
+                    return True
+                self.refused = claim
                 return await self.end("none", "grounding")
-            self.answer_lines.append(value)
-            await self.publish("card_line", {"id": self.id, "kind": "answer", "text": value})
-            if len(self.answer_lines) == 1:  # the page's own words, next to the chip
+            for text in [self.held, value] if self.held else [value]:
+                self.answer_lines.append(text)
+                await self.publish("card_line", {"id": self.id, "kind": "answer", "text": text})
+            self.held = ""
+            if not self.quote:  # the page's own words, next to the chip
                 self.quote = sentence[:160]
                 await self.publish("card_line", {"id": self.id, "kind": "quote", "text": self.quote})
         elif tag == "F" and not self.follow and value and len(value) <= settings.FOLLOW_UP_CHARS * 1.3:
@@ -83,11 +97,12 @@ class Card:
             return False
         self.finished = True
         if status == "done" and self.verdict == "answer" and not self.answer_lines:
-            status, reason = "none", "empty"
+            status, reason = "none", "grounding" if self.held else "empty"
+            self.refused = self.refused or self.held
         lines = [NONE_LINE] if status == "none" or self.verdict == "none" else self.answer_lines
         self.store(self.id, self.heard_seq, self.verdict, lines, self.follow,
                    [self._source()] if self.page and status == "done" else [],
-                   None if status == "done" else f"{status}:{reason}")
+                   None if status == "done" else f"{status}:{reason}", self.refused)
         if self.started or status == "none":
             if not self.started:  # the verdict said answer but nothing could be shown: say so
                 await self.publish("card_start", {"id": self.id, "heard_seq": self.heard_seq,

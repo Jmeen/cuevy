@@ -1,0 +1,152 @@
+{
+ "name": "측정용 역할극 (TTS 합성, 구현자 작성: 지연 측정과 동작 확인용이고 골든 세트가 아님)",
+ "goals": [
+  {
+   "id": "budget",
+   "label": "예산",
+   "question": "올해 이 영역 예산은 어느 정도로 보고 계세요?",
+   "done_when": "금액 범위나 예산 확보 여부를 고객이 말함"
+  },
+  {
+   "id": "timeline",
+   "label": "도입 시기",
+   "question": "언제쯤 도입을 생각하고 계세요?",
+   "done_when": "도입 목표 시점을 고객이 말함"
+  },
+  {
+   "id": "decision",
+   "label": "결정 과정",
+   "question": "도입 결정은 어떤 과정으로, 누가 하세요?",
+   "done_when": "결정권자나 승인 단계를 고객이 말함"
+  },
+  {
+   "id": "current_tool",
+   "label": "현재 쓰는 도구",
+   "question": "지금은 이 일을 어떻게, 어떤 도구로 하고 계세요?",
+   "done_when": "지금 쓰는 도구나 방식을 고객이 말함"
+  },
+  {
+   "id": "pain",
+   "label": "가장 큰 문제",
+   "question": "지금 방식에서 가장 불편한 점이 뭐예요?",
+   "done_when": "고객이 겪는 구체적인 문제를 말함"
+  }
+ ],
+ "deck": [
+  "요금\nBasic 플랜은 무료이며 사용자 5명까지 쓸 수 있습니다.\nEnterprise 플랜은 월 100만원이며, 최대 50명까지 사용할 수 있습니다.\n연간 계약 시 2개월 요금을 할인합니다.",
+  "보안\nSSO는 SAML 2.0으로 지원하며 Enterprise 플랜에서만 제공됩니다.\n모든 데이터는 AES-256으로 암호화하여 국내 리전에 저장합니다.\n감사 로그는 1년간 보관되며, 요청 시 연장할 수 있습니다.\nISMS-P 인증을 2025년에 취득했습니다.",
+  "연동과 도입\nSalesforce, HubSpot과 기본 연동됩니다. 그 외 CRM은 API로 연동할 수 있습 니다.\n도입까지 평균 2주가 걸립니다. 온보딩 교육을 무료로 제공합니다.\n설치형(On-premise)은 Enterprise 플랜에서만 제공되며 별도 견적입니다."
+ ],
+ "turns": [
+  {
+   "seq": 1,
+   "t": 1.6,
+   "speaker": "seller",
+   "text": "오늘 시간 내주셔서 감사합니다. 간단히 소개드리고 궁금하신 점 여쭤볼게요."
+  },
+  {
+   "seq": 2,
+   "t": 9.59,
+   "speaker": "seller",
+   "text": "지금은 이 일을 어떻게, 어떤 도구로 하고 계세요?"
+  },
+  {
+   "seq": 3,
+   "t": 15.27,
+   "speaker": "customer",
+   "text": "지금은 영업팀마다 엑셀로 따로 관리하고 있어요."
+  },
+  {
+   "seq": 4,
+   "t": 21.06,
+   "speaker": "customer",
+   "text": "그래서 분기마다 보고서를 손으로 합치는 게 제일 힘들어요."
+  },
+  {
+   "seq": 5,
+   "t": 27.51,
+   "speaker": "customer",
+   "text": "그런데 SSO 되나요?"
+  },
+  {
+   "seq": 6,
+   "t": 31.46,
+   "speaker": "seller",
+   "text": "네, 저희 제품은 SSO를 SAML 2.0으로 지원하고 Enterprise 플랜에서 제공됩니다."
+  },
+  {
+   "seq": 7,
+   "t": 40.16,
+   "speaker": "customer",
+   "text": "감사 로그는 얼마나 보관돼요?"
+  },
+  {
+   "seq": 8,
+   "t": 44.79,
+   "speaker": "seller",
+   "text": "감사 로그는 1년간 보관되고 요청하시면 연장할 수 있습니다."
+  },
+  {
+   "seq": 9,
+   "t": 51.36,
+   "speaker": "seller",
+   "text": "올해 이 영역 예산은 어느 정도로 보고 계세요?"
+  },
+  {
+   "seq": 10,
+   "t": 56.53,
+   "speaker": "customer",
+   "text": "올해는 3천만 원 정도 잡혀 있어요."
+  },
+  {
+   "seq": 11,
+   "t": 61.79,
+   "speaker": "customer",
+   "text": "설치형으로도 쓸 수 있나요?"
+  },
+  {
+   "seq": 12,
+   "t": 66.1,
+   "speaker": "seller",
+   "text": "설치형은 Enterprise 플랜에서만 제공되고 별도 견적으로 진행됩니다."
+  },
+  {
+   "seq": 13,
+   "t": 73.16,
+   "speaker": "seller",
+   "text": "언제쯤 도입을 생각하고 계세요?"
+  },
+  {
+   "seq": 14,
+   "t": 77.59,
+   "speaker": "customer",
+   "text": "내년 1분기 안에는 시작하고 싶어요."
+  },
+  {
+   "seq": 15,
+   "t": 82.56,
+   "speaker": "customer",
+   "text": "결정은 팀장님이 먼저 검토하시고 본부장님이 최종 승인하세요."
+  },
+  {
+   "seq": 16,
+   "t": 89.94,
+   "speaker": "customer",
+   "text": "도입하면 교육도 해 주시나요?"
+  },
+  {
+   "seq": 17,
+   "t": 94.47,
+   "speaker": "seller",
+   "text": "네, 온보딩 교육을 무료로 제공해 드립니다."
+  }
+ ],
+ "shown": [],
+ "truth": {
+  "budget": "secured",
+  "timeline": "secured",
+  "decision": "secured",
+  "current_tool": "secured",
+  "pain": "secured"
+ }
+}

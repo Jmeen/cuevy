@@ -228,3 +228,20 @@ def test_answer_prompt_gets_the_goals_still_open(client, fake, monkeypatch):
     say(client, meeting, 1, "SSO 되나요?")
     assert wait(lambda: fake.prompts)
     assert "예산: 예산은요?" in fake.prompts[-1]
+
+
+def test_a_number_with_another_unit_is_not_an_echo():
+    """11-06 실측: "1분기" was refused because the seller had said "1년간" earlier."""
+    turns = [turn(9, "감사 로그는 1년간 보관되고 요청하시면 연장할 수 있습니다", "D"), turn(15, "내년 1분기 안에는 시작하고 싶어요")]
+    timeline = {**GOAL, "id": "timeline", "question": "언제쯤 도입을 생각하고 계세요?"}
+    update, reason = check({**proposal(15, "내년 1분기 안에는 시작하고 싶어요"), "id": "timeline"}, timeline, turns)
+    assert reason is None and update["seq"] == 15
+
+
+def test_a_korean_summary_of_an_english_answer_is_checked_on_its_translation():
+    """11-06 실측: "5만 달러" was not in "$50,000", so the summary fell back to cut English."""
+    turns = [{**turn(5, "Our budget for this is around $50,000 a year."), "translation": "이에 대한 예산은 연간 약 5만 달러 정도입니다."}]
+    update, _ = check(proposal(5, "around $50,000 a year", summary="연간 약 5만 달러"), GOAL, turns)
+    assert update["summary"] == "연간 약 5만 달러"
+    update, _ = check(proposal(5, "around $50,000 a year", summary="연간 약 7만 달러"), GOAL, turns)
+    assert update["summary"] == "around $50,000 a year"

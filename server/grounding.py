@@ -137,7 +137,10 @@ def _content_words(line):
 
 
 def sentences(text):
-    return [part.strip() for part in SENTENCE_END.split(normalized(text)) if len(part.strip()) >= 2] or [normalized(text)]
+    """Sentences, cut before the whitespace is normalised: a line break on the page (after a
+    heading, between items) ends a sentence too."""
+    parts = [normalized(part) for line in str(text or "").splitlines() for part in SENTENCE_END.split(line)]
+    return [part for part in parts if len(part) >= 2] or [normalized(text)]
 
 
 def _governs(part):
@@ -182,8 +185,10 @@ def _contains(passage, token):
 
 
 def _before(text, position, latin_only=False):
-    """The (up to) two words the text puts right before ``position``."""
-    found = [m.group(0) for m in TOKEN.finditer(text[:position]) if not NUMBER.fullmatch(m.group(0))]
+    """The (up to) two words the text puts right before ``position``, in the same clause and
+    not counting another quantity ("월 100만원이며, 최대 50명" gives 최대 for 50명, not 만원)."""
+    prefix = QUANTITY.sub(" ", CLAUSE_END.split(text[:position])[-1])
+    found = [m.group(0) for m in TOKEN.finditer(prefix) if not NUMBER.fullmatch(m.group(0))]
     words = [stem(w) for w in found if (LATIN.fullmatch(w) or len(stem(w)) >= 2)
              and (not latin_only or LATIN.fullmatch(w))]
     return words[-2:]
