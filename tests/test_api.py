@@ -29,7 +29,8 @@ def start(client, **values):
 
 def turn(client, meeting, seq, text):
     return client.post(f"/v1/meetings/{meeting}/turns",
-                       json={"seq": seq, "text": text, "t_start": 1000.0 + seq, "t_end": 1001.0 + seq})
+                       json={"seq": seq, "text": text, "t_start": 1000.0 + seq, "t_end": 1001.0 + seq,
+                             "sent_at": 1001.2 + seq})
 
 
 def test_login_required(fake):
@@ -113,7 +114,7 @@ def test_late_question_gets_only_what_is_left_of_eight_seconds(client, fake, mon
     client.post(f"/v1/meetings/{meeting}/turns",
                 json={"seq": 1, "text": "SSO 되나요?", "t_start": 100.0, "t_end": 101.0, "sent_at": 106.0})
     assert wait(lambda: "deadline" in seen)
-    assert seen["deadline"] == 3.0
+    assert seen["deadline"] == 2.0  # 5 s until sent, 1 s assumed on the network
     seen.clear()
     client.post(f"/v1/meetings/{meeting}/turns",
                 json={"seq": 2, "text": "감사 로그는 얼마나 보관돼요?", "t_start": 200.0, "t_end": 201.0, "sent_at": 211.0})
@@ -127,6 +128,13 @@ def test_late_question_gets_only_what_is_left_of_eight_seconds(client, fake, mon
                       "t_end": clock.time() - offset - 6, "sent_at": clock.time() - offset - 5.9, "clock_offset": offset})
     assert wait(lambda: "deadline" in seen)
     assert 1.5 < seen["deadline"] < 2.1
+    seen.clear()
+    # Neither clock offset nor send time: when the question ended is unknown, so no card by itself.
+    client.post(f"/v1/meetings/{meeting}/turns",
+                json={"seq": 4, "text": "SAML 2.0 되나요?", "t_start": 300.0, "t_end": 301.0})
+    time.sleep(0.2)
+    assert seen == {}
+    assert client.post(f"/v1/meetings/{meeting}/ask", json={"seq": 4}).json() == {"started": True}
 
 
 def test_deck_ids_cannot_reach_outside_the_account(client, other):

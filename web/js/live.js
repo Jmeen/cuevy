@@ -70,9 +70,11 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   early.splice(0).forEach(([name, data]) => handle(name, data));
 
   // The server's clock minus ours, from the quickest of three round trips: turns carry it so
-  // the server counts the 8 s from the end of the question, network time included.
+  // the server counts the 8 s from the end of the question, network time included. Measured
+  // again every 5 s until it works; starting waits for it a little (without it the server
+  // assumes a network time instead).
   let clockOffset = null;
-  async function measureClock() {
+  async function measureOnce() {
     let best = null;
     for (let i = 0; i < 3; i++) {
       const sent = Date.now();
@@ -82,8 +84,11 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
       if (!best || back - sent < best.rtt) best = { rtt: back - sent, offset: reply.now - (sent + back) / 2000 };
     }
     if (best) clockOffset = best.offset;
+    return clockOffset !== null;
   }
-  measureClock();
+  const clockReady = (async () => {
+    while (!(await measureOnce())) await new Promise((resolve) => setTimeout(resolve, 5000));
+  })();
 
   // Finished sentences to the server, in order, retried until they arrive ------------------
   const outbox = [];
@@ -138,6 +143,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   startButton.onclick = async () => {
     startButton.disabled = true;
     try {
+      await Promise.race([clockReady, new Promise((resolve) => setTimeout(resolve, 3000))]);
       transcriber = makeTranscriber();
       await transcriber.start(firstSeq());
       audio = await openAudio((chunk) => transcriber.chunk(chunk), replayFile);

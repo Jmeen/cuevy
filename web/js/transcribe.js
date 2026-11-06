@@ -11,8 +11,10 @@
 // a turn is done at its first finished text; once a session has sent turnComplete, its turns
 // end only at it, and a turnComplete after the text of its turn finishes nothing more. A
 // turnComplete that comes before its turn's text does not move on to the next turn: texts keep
-// going to the oldest waiting turn, which waits for its own text until LOST_MS, so a late text
-// is not given to the turn after it.
+// going to the oldest waiting turn, which waits for its own text until LOST_MS. A turn given up
+// on (no text by LOST_MS, or no turnComplete by SETTLE_MS) leaves its session unable to tell
+// whose text comes next, so that session is dropped and its other turns go again to a new one:
+// a late text is never given to the turn after it.
 // (확인 필요: 실제 메시지 순서는 S0 T1에서 본다.)
 
 import { onTick } from './clock.js';
@@ -24,8 +26,8 @@ const END_SILENCE = 5;        // 500 ms of silence ends a turn
 const MAX_TURN = 300;         // 30 s: a longer turn is cut
 const MAX_UNFINISHED = 6;     // turns (with their audio) waiting for text; older ones become gaps
 const ROTATE_MS = 9 * 60 * 1000;
-const SETTLE_MS = 5000;
-const GO_AWAY_MARGIN_MS = 1500;   // an open turn is cut this long before a session must end       // text waiting for a turnComplete that does not come
+const SETTLE_MS = 5000;        // text waiting for a turnComplete that does not come
+const GO_AWAY_MARGIN_MS = 1500;  // an open turn is cut this long before a session must end
 const LOST_MS = 8000;         // an ended turn with no text after this is a gap
 const STOP_WAIT_MS = 4000;
 const BACKOFF = [500, 1000, 2000, 4000, 8000];
@@ -194,6 +196,7 @@ export class Transcriber {
 
   // Text back ---------------------------------------------------------------------------------
   content(session, content) {
+    if (session.closed) return;  // a dropped session's late words belong to no turn now
     const interim = content.interimInputTranscription && content.interimInputTranscription.text;
     if (interim) this.handlers.onInterim(interim);
     const final = content.inputTranscription && content.inputTranscription.text;
@@ -237,9 +240,13 @@ export class Transcriber {
   // Time, rotation, reconnection ------------------------------------------------------------
   tick(now) {
     for (const turn of [...this.unfinished]) {
-      if (!turn.ended || !turn.session) continue;
-      if (turn.text && now - turn.heardAt > SETTLE_MS) this.finish(turn);
-      else if (!turn.text && now - turn.endedAt > LOST_MS) this.finish(turn);
+      if (!turn.ended || !turn.session || turn.done) continue;
+      const settled = turn.text && now - turn.heardAt > SETTLE_MS;
+      const lost = !turn.text && now - turn.endedAt > LOST_MS;
+      if (!settled && !lost) continue;
+      const session = turn.session;
+      this.finish(turn);
+      this.abandon(session);  // what it says next may still be about this turn
     }
     for (const session of [...this.sessions]) {
       const busy = session.pending.length || (this.turn && this.turn.session === session);
@@ -264,8 +271,15 @@ export class Transcriber {
     }
   }
 
+  abandon(session) {
+    if (session.closed) return;
+    session.close();
+    this.sessionClosed(session);
+  }
+
   sessionClosed(session) {
     this.sessions.delete(session);
+    session.pending = [];
     const mine = this.unfinished.filter((turn) => turn.session === session);
     if (this.stopping) { mine.forEach((turn) => this.finish(turn)); return; }
     for (const turn of mine) {

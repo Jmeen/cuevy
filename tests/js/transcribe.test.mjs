@@ -233,3 +233,35 @@ test('an ended turn with no text for 8 s becomes a gap', async () => {
   assert.equal(statuses.filter(([state]) => state === 'gap').length, 1);
   await transcriber.abort();
 });
+
+test('a text that comes after its turn was given up on goes to no other turn', async () => {
+  sockets.length = 0;
+  const realNow = Date.now;
+  let shift = 0;
+  Date.now = () => realNow() + shift;
+  try {
+    const { transcriber, finals, statuses } = make();
+    await transcriber.start(1);
+    await flushAsync();
+    await sockets[0].ready();
+    await sockets[0].serve({ serverContent: { turnComplete: true } });  // the session sends them
+    const ended = Date.now();
+    speak(transcriber);                                   // turn 1
+    await sockets[0].serve({ serverContent: { turnComplete: true } });  // before its text
+    shift = 7000;
+    speak(transcriber);                                   // turn 2, 7 s later
+    tick(ended + 8100);                                   // turn 1 is given up on
+    assert.equal(statuses.filter(([state]) => state === 'gap').length, 1);
+    await sockets[0].serve({ serverContent: { inputTranscription: { text: 'late turn 1' } } });
+    await sockets[0].serve({ serverContent: { turnComplete: true } });
+    assert.deepEqual(finals, []);                         // not turn 2's text
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    await sockets[1].ready();                             // turn 2 goes again, on its own
+    assert.deepEqual(sockets[1].kinds().filter((k) => k !== 'audio'), ['setup', 'start', 'end']);
+    await sockets[1].serve({ serverContent: { inputTranscription: { text: 'turn 2' } } });
+    assert.deepEqual(finals.map((f) => [f.seq, f.text]), [[2, 'turn 2']]);
+    await transcriber.abort();
+  } finally {
+    Date.now = realNow;
+  }
+});

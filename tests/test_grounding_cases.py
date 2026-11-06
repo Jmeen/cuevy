@@ -24,6 +24,28 @@ BAD = [(PRICE, "Enterprise 플랜은 월 50만원"), (ONBOARD, "도입은 무료
        ("기본 가격은 100만원, 추가 가격은 100원입니다.", "기본 가격은 100원입니다"),
        ("SSO는 Enterprise 플랜에서만 지원합니다. Basic 플랜도 있습니다.", "SSO는 Basic 플랜에서만 지원합니다")]
 
+# Review 4: a flipped price, period, negation, restriction or dropped condition passes no more,
+# and ordinary Korean conjugations, 1,000 and two-sentence lines are not refused.
+TIERS = "Basic 플랜은 무료이며 Pro 플랜은 월 5만원입니다."
+SSO_ONLY = "SSO는 Enterprise 플랜에서만 지원합니다."
+SSO_SCIM = "SSO는 지원하며 SCIM은 지원하지 않습니다."
+ANNUAL = "연간 계약 시 SSO를 무료로 제공합니다."
+LOGS = "감사 로그는 1년간 보관되며, 요청 시 연장할 수 있습니다."
+GOOD += [(SSO_SCIM, "SSO를 지원합니다."), ("데이터는 암호화하여 저장합니다.", "데이터를 암호화해서 저장할 수 있습니다."),
+         ("무료 체험을 제공합니다.", "무료로 체험할 수 있습니다."),
+         ("기술 지원은 평일에 제공합니다.", "평일에 기술 지원을 받을 수 있습니다."),
+         ("가격은 1,000원입니다.", "가격은 1,000원입니다."), ("SSO 지원. 감사 로그 1년 보관.", "SSO 지원. 감사 로그 1년 보관."),
+         (TIERS, "Basic 플랜은 무료"), (TIERS, "Pro 플랜은 월 5만원"), ("SCIM은 지원하지 않습니다.", "SCIM은 지원하지 않습니다"),
+         (ANNUAL, "연간 계약 시 SSO 무료 제공"), (LOGS, "감사 로그 1년 보관"), (LOGS, "요청 시 연장 가능"),
+         (SSO_ONLY, "SSO는 Enterprise 플랜에서만 지원"), ("SSO is available on the Enterprise plan only.", "SSO는 Enterprise 플랜에서만 가능"),
+         ("도입 기간은 보통 2주이며, 대규모 고객은 4주까지 걸릴 수 있습니다.", "대규모 고객은 최대 4주")]
+BAD += [("SSO는 유료로 지원합니다.", "SSO는 무료로 지원합니다."), (PRICE, "Enterprise 플랜은 연 100만원입니다."),
+        (PRICE, "Enterprise 플랜 100만원"), (SSO_SCIM, "SSO는 지원하지 않습니다."),
+        (SSO_ONLY, "SSO는 Enterprise 플랜을 제외하고 지원합니다."), (SSO_ONLY, "SSO 지원"),
+        ("연간 계약 시 SSO를 지원합니다.", "SSO를 지원합니다."), (ANNUAL, "월간 계약 시 SSO 무료 제공"),
+        (TIERS, "Pro 플랜은 무료"), (TIERS, "Basic 플랜은 월 5만원"), ("SCIM은 지원하지 않습니다.", "SCIM 지원"),
+        (LOGS, "감사 로그 1년 보관, 연장 가능"), ("SSO is available on the Enterprise plan only.", "SSO는 모든 플랜에서 가능")]
+
 
 @pytest.mark.parametrize(("page", "line"), GOOD)
 def test_good_lines_pass(page, line):

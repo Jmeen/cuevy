@@ -107,14 +107,15 @@ def _recent(account_id, meeting_id, limit=8):
 
 
 def _waited(t_end, sent_at, clock_offset):
-    """Seconds since the question ended. With ``clock_offset`` (server clock minus the page's,
-    measured at the start) the end is put on the server's clock, so time on the network counts
-    too; without it, only the time until the page sent the turn (``sent_at``, page clock)."""
+    """Seconds since the question ended, or None when it cannot be told. With ``clock_offset``
+    (server clock minus the page's) the end is put on the server's clock, so time on the
+    network counts too; without it, the time until the page sent the turn (``sent_at``, page
+    clock) plus an assumed network time. A turn with neither gets no card by itself."""
     if clock_offset is not None:
         return max(0.0, time.time() - (float(t_end) + float(clock_offset)))
     if sent_at is not None:
-        return max(0.0, float(sent_at) - float(t_end))
-    return 0.0
+        return max(0.0, float(sent_at) - float(t_end)) + settings.UNMEASURED_NETWORK_S
+    return None
 
 
 async def receive_turn(account_id, meeting_id, seq, text, t_start, t_end, rms_db=None, sent_at=None,
@@ -165,6 +166,9 @@ def _maybe_answer(account_id, meeting, state, turn, forced, waited):
     previous = next((item["text"] for item in reversed(recent) if item["seq"] < turn["seq"]), "")
     pages, best = search.context_pages(state.pages, turn["text"], previous, state.index)
     if not forced and not detect.answer_candidate(turn["text"], turn["tags"], best):
+        return False
+    if waited is None:  # when the question ended is unknown: only a tap asks
+        events.record(account_id, meeting["id"], "answer_untimed", 1)
         return False
     deadline = settings.CARD_DEADLINE_S - waited
     if deadline <= 0:  # the question ended more than 8 s ago: too late to show anything
