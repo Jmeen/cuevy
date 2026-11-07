@@ -55,6 +55,15 @@ button.danger:hover { background: transparent; opacity: 0.8; }
 button.link { background: none; border: none; color: var(--accent-strong); padding: 0 4px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 button.link:hover { background: none; }
 button.link.danger-link { color: var(--danger); }
+/* A button with a menu of other ways to do it (미팅 종료 ▾ › 미팅 취소) */
+.split { position: relative; display: inline-flex; }
+.split > button:first-child { border-radius: 10px 0 0 10px; }
+.split > button:nth-child(2) { border-radius: 0 10px 10px 0; border-left-width: 0; padding: 9px 10px; }
+.split-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 240px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(20 21 42 / 0.25); }
+.split-menu button { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--danger); padding: 9px 10px; border-radius: 8px; }
+.split-menu button:hover { background: var(--chip); border: none; }
+.split-menu button span { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; margin-top: 2px; }
 button:disabled { opacity: 0.5; cursor: default; }
 input, select, textarea { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); width: 100%; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }

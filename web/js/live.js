@@ -159,7 +159,10 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   const startButton = $('#live-start');
   const pauseButton = $('#live-pause');
   const endButton = $('#live-end');
-  const deleteButton = $('#live-delete');
+  const endGroup = $('#live-end-group');
+  const moreButton = $('#live-end-more');
+  const endMenu = $('#live-end-menu');
+  const cancelButton = $('#live-cancel');
   const translateBox = $('#live-translate');
   const coachingBox = $('#live-coaching');
   if (!root.querySelector('.theme-button')) $('#live .controls').prepend(themeButton());
@@ -168,7 +171,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   coachingBox.checked = meeting.coaching;
   startButton.hidden = state === 'ended';
   pauseButton.hidden = true;
-  endButton.hidden = state === 'ended';
+  endGroup.hidden = state === 'ended';
 
   // A start in progress is one promise; ending waits for it and then closes whatever it
   // opened, so nothing opened after the end is left running.
@@ -246,10 +249,17 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
     setState('ended');
     if (onEnded) onEnded(meetingId);
   };
-  deleteButton.hidden = state === 'ended';
-  deleteButton.onclick = async () => {
-    if (!confirm('이 미팅과 지금까지의 전사·카드·목표를 지워요. 되돌릴 수 없어요. 삭제할까요?')) return;
-    deleteButton.disabled = true;
+  // The end button's menu: 미팅 취소 ends without a result. Nothing is judged or summed up
+  // afterwards, and the meeting with everything heard so far is deleted.
+  const showMenu = (open) => { endMenu.hidden = !open; moreButton.setAttribute('aria-expanded', String(open)); };
+  moreButton.onclick = (event) => { event.stopPropagation(); showMenu(endMenu.hidden); };
+  document.addEventListener('click', (event) => { if (!endGroup.contains(event.target)) showMenu(false); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') showMenu(false); });
+  cancelButton.onclick = async () => {
+    showMenu(false);
+    if (!confirm('미팅을 취소할까요? 결과를 만들지 않고 지금까지의 전사와 기록을 모두 지워요. 되돌릴 수 없어요.')) return;
+    cancelButton.disabled = true;
+    endButton.disabled = true;
     closed = true;
     if (starting) await starting;
     if (transcriber) { await transcriber.abort(); transcriber = null; }  // nothing more is sent

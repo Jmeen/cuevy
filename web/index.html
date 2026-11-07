@@ -92,8 +92,13 @@
         <label class="check"><input id="live-coaching" type="checkbox"> 코칭</label>
         <button id="live-start" type="button">듣기 시작</button>
         <button id="live-pause" type="button" hidden>일시정지</button>
-        <button id="live-end" type="button" class="danger">미팅 종료</button>
-        <button id="live-delete" type="button" class="link danger-link">삭제</button>
+        <div id="live-end-group" class="split">
+          <button id="live-end" type="button" class="danger">미팅 종료</button>
+          <button id="live-end-more" type="button" class="danger" aria-haspopup="menu" aria-expanded="false" aria-controls="live-end-menu" aria-label="다른 종료 방법">▾</button>
+          <div id="live-end-menu" class="split-menu" role="menu" hidden>
+            <button id="live-cancel" type="button" role="menuitem">미팅 취소<span>결과를 만들지 않고 전사와 기록을 지워요</span></button>
+          </div>
+        </div>
       </div>
     </header>
     <div class="live-grid">
