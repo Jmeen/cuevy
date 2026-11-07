@@ -4,7 +4,7 @@
 
 처음 설계(02 4.4)는 AWS Lightsail이었는데, Google for Startups 크레딧을 쓰려고 Google Cloud Compute Engine으로 바꿨다(11-07). 서버, Gemini 키, Google 로그인 OAuth 클라이언트가 한 프로젝트와 결제 계정에 모인다. 결제가 연결된 프로젝트의 키는 유료 등급이다. 기존 앱(`app.cuevy.work`)과 소개 사이트는 AWS에 그대로 있다. Cloud Run은 쓰지 않는다: 진행 중 미팅을 메모리에, 데이터를 로컬 디스크의 SQLite에 두기 때문에 계속 켜져 있는 VM 한 대가 맞다.
 
-**검증 범위 (11-07):** 앱은 Windows에서 pytest와 브라우저로 확인했다. 이미지 빌드, Compose, Caddy는 첫 배포 때 처음 실행한다.
+**첫 배포 (11-07):** `https://next.cuevy.work`에 올렸다. 이미지 빌드, Compose, Caddy 인증서, HTTP→HTTPS 308, 보안 헤더, `/v1/health`, 로그인 방법(Google만, 개발 토큰과 시험 도구 꺼짐)을 확인했다. Google 로그인 화면은 외부·테스트 모드라 [대상](https://console.cloud.google.com/auth/audience?project=cuevy-app)의 테스트 사용자만 로그인한다(최대 100명). 파일럿 참여자는 거기와 `server.cli invite` 둘 다에 넣는다. 서버 `.env`는 이 PC에서 `gcloud compute scp`로 올렸다(Gemini 키는 프로젝트에서 직접 읽어 화면에 내지 않음).
 
 ## 1. 만들 것 (gcloud, 이 PC에서)
 

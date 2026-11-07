@@ -7,7 +7,7 @@
 
 서버 전에 이 PC에서 써 보려면 `run-local.cmd`를 더블클릭한다. `http://localhost:8790`이 Chrome에서 열리고, 토큰 `local-dev-token`으로 들어간다. 데이터는 `data/local`에 쌓이고 Gemini 키는 `.env`의 것을 쓴다.
 
-배포 방법과 복원 시험은 [`docs/deploy.md`](docs/deploy.md). Google Cloud 서울 VM 1대에 앱과 Caddy를 Docker Compose로 올린다(`Dockerfile`, `deploy/`). 운영 서버는 개발 토큰을 거부하고 시험 도구를 숨긴다. 모든 응답에 보안 헤더(CSP 등)를 붙이고, 요청 로그에는 메서드·경로·상태만 남긴다. 지운 미팅은 파일에서도 0으로 덮는다. 상태 확인은 `/v1/health`, 운영자 CLI에 `live`, `backup`, `check`(복원 시험)가 붙었다. 이미지 빌드와 Compose는 이 PC에 Docker가 없어 아직 실행해 보지 않았다.
+배포 방법과 복원 시험은 [`docs/deploy.md`](docs/deploy.md). Google Cloud 서울 VM 1대에 앱과 Caddy를 Docker Compose로 올린다(`Dockerfile`, `deploy/`). 운영 서버는 개발 토큰을 거부하고 시험 도구를 숨긴다. 모든 응답에 보안 헤더(CSP 등)를 붙이고, 요청 로그에는 메서드·경로·상태만 남긴다. 지운 미팅은 파일에서도 0으로 덮는다. 상태 확인은 `/v1/health`, 운영자 CLI에 `live`, `backup`, `check`(복원 시험)가 붙었다. 11-07 첫 배포: `https://next.cuevy.work` (Google Cloud `cuevy-app`, VM `cuevy-1`).
 
 화면은 소개 사이트(cuevy.work)의 색을 따른다. 기본(자동)은 홈과 결과가 시스템 설정을 따르고 미팅 화면은 어둡게 두며, 답 카드를 가장 크고 밝게 띄운다. 위쪽 ◐ 버튼이나 설정의 "화면"에서 밝게·어둡게를 고르면 계정에 저장돼 모든 화면에 적용된다. 노트북에서는 왼쪽에 답 카드와 자막, 오른쪽에 목표 보드가 있고, 휴대폰과 iPad 세로에서는 목표가 위쪽 한 줄 칩으로 접힌다(누르면 펼침). 글꼴은 Pretendard(OFL, `web/fonts/`)를 서버에 직접 둔다. CSP가 외부 글꼴을 막기 때문이다.
 
