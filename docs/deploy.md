@@ -37,10 +37,12 @@ sudo mount -a && df -h /data
 sudo mkdir -p /data/cuevy /data/caddy && sudo chown 1000:1000 /data/cuevy
 ```
 
-코드를 받고 설정을 넣는다. 저장소를 비공개 GitHub에 두고 서버에서 만든 SSH 키를 Deploy key(읽기 전용)로 등록하는 방식을 쓴다.
+코드를 받고 설정을 넣는다. 저장소는 비공개 GitHub `Jmeen/cuevy`다. 서버에서 SSH 키를 만들어 저장소의 Deploy key(읽기 전용)로 등록하면 서버는 이 저장소만 읽을 수 있다.
 
 ```bash
-git clone git@github.com:<계정>/cuevy.git ~/cuevy && cd ~/cuevy/deploy
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub
+# 출력된 한 줄을 GitHub › Jmeen/cuevy › Settings › Deploy keys › Add deploy key에 붙인다 (Allow write access는 끈다)
+git clone git@github.com:Jmeen/cuevy.git ~/cuevy && cd ~/cuevy/deploy
 cp .env.example .env && chmod 600 .env && nano .env   # 주소, Gemini 키, OAuth 클라이언트
 docker compose up -d --build
 docker compose logs -f app                              # "Application startup complete"면 정상
