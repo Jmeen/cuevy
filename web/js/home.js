@@ -180,11 +180,27 @@ export async function openHome({ onStart }) {
   // Past meetings, the notice to read out, the microphone check ------------------------------
   async function showPast() {
     const past = await api('GET', '/v1/meetings').catch(() => []);
-    $('#past').replaceChildren(...(past.length ? past.slice(0, 10).map((m) => element('li', {},
-      element('a', { href: m.status === 'live' ? `#/live/${m.id}` : `#/result/${m.id}` },
-        `${new Date(m.started * 1000).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })} ${m.customer || m.title || '미팅'}`),
-      element('span', { class: 'muted small' }, m.status === 'live' ? ' 진행 중'
-        : m.goals && m.coaching ? ` ${m.secured}/${m.goals} 확보` : ' 전사만'))) : [element('li', { class: 'muted small' }, '아직 미팅이 없어요.')]));
+    $('#past').replaceChildren(...(past.length ? past.slice(0, 10).map((m) => {
+      const name = m.customer || m.title || '미팅';
+      return element('li', {},
+        element('div', {},
+          element('a', { href: m.status === 'live' ? `#/live/${m.id}` : `#/result/${m.id}` },
+            `${new Date(m.started * 1000).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })} ${name}`),
+          element('span', { class: 'muted small' }, m.status === 'live' ? ' 진행 중'
+            : m.goals && m.coaching ? ` ${m.secured}/${m.goals} 확보` : ' 전사만')),
+        element('div', { class: 'past-actions' },
+          // A meeting left open (a closed tab, a dead battery) ends here without opening it.
+          m.status === 'live' ? element('button', { type: 'button', class: 'link', onclick: async () => {
+            if (!confirm(`"${name}" 미팅을 종료할까요? 듣고 있는 화면이 있으면 거기서도 멈춰요.`)) return;
+            await api('POST', `/v1/meetings/${m.id}/end`).catch(() => {});
+            showPast();
+          } }, '종료') : null,
+          element('button', { type: 'button', class: 'link danger-link', onclick: async () => {
+            if (!confirm(`"${name}" 미팅의 전사와 결과를 지워요. 되돌릴 수 없어요. 삭제할까요?`)) return;
+            await api('DELETE', `/v1/meetings/${m.id}`).catch(() => {});
+            showPast();
+          } }, '삭제')));
+    }) : [element('li', { class: 'muted small' }, '아직 미팅이 없어요.')]));
   }
 
   $('#mic-check').onclick = async (event) => {

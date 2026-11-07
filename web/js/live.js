@@ -159,6 +159,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   const startButton = $('#live-start');
   const pauseButton = $('#live-pause');
   const endButton = $('#live-end');
+  const deleteButton = $('#live-delete');
   const translateBox = $('#live-translate');
   const coachingBox = $('#live-coaching');
   if (!root.querySelector('.theme-button')) $('#live .controls').prepend(themeButton());
@@ -184,12 +185,13 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
       transcriber = makeTranscriber();
       await transcriber.start(firstSeq());
       if (closed) return;
-      audio = await openAudio((chunk) => transcriber.chunk(chunk), replayFile);
+      audio = await openAudio((chunk) => transcriber?.chunk(chunk), replayFile);  // the last chunks may come after a release
       if (closed) return;
-      audio.onEnded(() => { if (state === 'listening') setState('paused', '오디오가 끊겼어요'); });
+      audio.onEnded(() => { if (state === 'listening') lost(); });
       setState('listening', audio.kind === 'file' ? `재생: ${audio.label}` : '');
       startButton.hidden = true;
       pauseButton.hidden = false;
+      pauseButton.textContent = '일시정지';
     } catch (error) {
       // Give back what was opened (Live session, clock, microphone) so a retry starts clean.
       if (transcriber) {
@@ -203,6 +205,27 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
       startButton.disabled = false;
     }
   }
+  async function release() {
+    // Let go of the Live session and the microphone; what was heard is sent first.
+    const [heard, opened] = [transcriber, audio];  // taken at once: an end and a lost microphone may overlap
+    transcriber = null; audio = null;
+    if (heard) {
+      await heard.stop();
+      lastSeq = Math.max(lastSeq, heard.nextSeq - 1);
+    }
+    if (opened) await opened.close().catch(() => {});
+  }
+  async function lost() {
+    // The microphone (or the test file) stopped by itself: a paused state that cannot resume,
+    // so the start button comes back and opens everything again.
+    await release();
+    if (closed) return;
+    setState('paused', '오디오가 끊겼어요');
+    pauseButton.hidden = true;
+    startButton.hidden = false;
+    startButton.disabled = false;
+    startButton.textContent = '다시 듣기';
+  }
   pauseButton.onclick = async () => {
     if (state === 'paused') {
       await audio.resume(); transcriber.resume(); setState('listening'); pauseButton.textContent = '일시정지';
@@ -211,18 +234,31 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
     }
   };
   endButton.onclick = async () => {
-    if (!confirm('미팅을 종료할까요?')) return;
+    if (!confirm('미팅을 종료할까요? 종료하면 결과 화면으로 가요.')) return;
     endButton.disabled = true;
     closed = true;
     startButton.hidden = true;
     if (starting) await starting;  // a start under way finishes first; its pieces are closed below
-    if (transcriber) await transcriber.stop();  // every turn is either sent or reported as a gap
-    if (audio) await audio.close();
+    await release();  // every turn is either sent or reported as a gap
     while (outbox.length || flushing) await flush();  // all of them stored before the end
     await api('POST', `/v1/meetings/${meetingId}/end`).catch(() => {});
     stream.close();
     setState('ended');
     if (onEnded) onEnded(meetingId);
+  };
+  deleteButton.hidden = state === 'ended';
+  deleteButton.onclick = async () => {
+    if (!confirm('이 미팅과 지금까지의 전사·카드·목표를 지워요. 되돌릴 수 없어요. 삭제할까요?')) return;
+    deleteButton.disabled = true;
+    closed = true;
+    if (starting) await starting;
+    if (transcriber) { await transcriber.abort(); transcriber = null; }  // nothing more is sent
+    if (audio) { await audio.close().catch(() => {}); audio = null; }
+    outbox.length = 0;
+    stream.close();
+    await api('DELETE', `/v1/meetings/${meetingId}`).catch(() => {});
+    setState('ended');
+    location.hash = '#/';
   };
   translateBox.onchange = () => api('POST', `/v1/meetings/${meetingId}/switches`, { translate: translateBox.checked });
   coachingBox.onchange = async () => {

@@ -54,6 +54,7 @@ button.danger { background: transparent; color: var(--danger); border-color: cur
 button.danger:hover { background: transparent; opacity: 0.8; }
 button.link { background: none; border: none; color: var(--accent-strong); padding: 0 4px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 button.link:hover { background: none; }
+button.link.danger-link { color: var(--danger); }
 button:disabled { opacity: 0.5; cursor: default; }
 input, select, textarea { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); width: 100%; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
@@ -110,7 +111,9 @@ a.chip { text-decoration: none; }
 .brief ul { margin: 0; padding-left: 18px; font-size: 0.9rem; }
 .brief .chip, .brief .badge { margin-left: 6px; }
 .past { list-style: none; margin: 0; padding: 0; }
-.past li { padding: 8px 0; border-top: 1px solid var(--line); }
+.past li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.past-actions { margin-left: auto; display: flex; gap: 2px; flex: none; }
+.past-actions .link { font-size: 0.85rem; }
 .past a { color: var(--text); text-decoration: none; font-weight: 500; }
 .past a:hover { color: var(--accent-strong); }
 .row { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
