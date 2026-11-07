@@ -70,6 +70,10 @@ def test_retention_deletes_old_ended_meetings(client):
     assert client.post("/v1/settings", json={"retention_days": 45}).status_code == 422
     assert client.post("/v1/settings", json={"retention_days": 30}).status_code == 204
     assert client.get("/v1/me").json()["retention_days"] == 30
+    # The screen theme is its own setting: changing it leaves the retention as it was.
+    assert client.post("/v1/settings", json={"theme": "light"}).status_code == 204
+    assert client.post("/v1/settings", json={"theme": "blue"}).status_code == 422
+    assert {key: client.get("/v1/me").json()[key] for key in ("theme", "retention_days")} == {"theme": "light", "retention_days": 30}
     old = client.post("/v1/meetings", json={"notice_ok": True}).json()["id"]
     new = client.post("/v1/meetings", json={"notice_ok": True}).json()["id"]
     for meeting in (old, new):

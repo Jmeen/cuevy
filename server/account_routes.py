@@ -4,6 +4,7 @@ F12). The meeting and deck routes are in app.py; both use ``account`` below.
 
 import asyncio
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -88,20 +89,26 @@ def logout(request: Request, response: Response):
 def me(account_id: str = Depends(account)):
     found = auth.info(account_id) or {}
     return {"account": account_id, "email": found.get("email"), "retention_days": found.get("retention_days"),
+            "theme": found.get("theme") or "",
             "minutes_used": round(meetings.minutes_this_month(account_id)),
             "minutes_limit": meetings.minutes_limit(account_id), "calendar": calendar.configured()}
 
 
 class AccountSettings(Strict):
     retention_days: int | None = None
+    theme: Literal["", "light", "dark"] | None = None
 
 
 @router.post("/v1/settings", status_code=204)
 def account_settings(body: AccountSettings, account_id: str = Depends(account)):
-    try:
-        auth.set_retention(account_id, body.retention_days)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+    # Each setting changes only when it is sent (a null retention means "until I delete").
+    if "retention_days" in body.model_fields_set:
+        try:
+            auth.set_retention(account_id, body.retention_days)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+    if body.theme is not None:
+        auth.set_theme(account_id, body.theme)
 
 
 @router.delete("/v1/account", status_code=204)

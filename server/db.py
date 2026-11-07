@@ -67,7 +67,8 @@ ADDED_COLUMNS = {"cards": [("follow", "TEXT NOT NULL DEFAULT ''"), ("refused", "
                               ("calendar_event_id", "TEXT NOT NULL DEFAULT ''"), ("last_token", "REAL")],
                  "decks": [("brief", "TEXT NOT NULL DEFAULT ''")],
                  "accounts": [("email", "TEXT"), ("status", "TEXT NOT NULL DEFAULT 'active'"),
-                              ("minutes_limit", "INTEGER"), ("retention_days", "INTEGER")]}
+                              ("minutes_limit", "INTEGER"), ("retention_days", "INTEGER"),
+                              ("theme", "TEXT NOT NULL DEFAULT ''")]}
 
 
 def _add_columns(connection):

@@ -54,7 +54,7 @@ def invite(email, minutes=None):
 
 def info(account_id):
     with db.control() as connection:
-        row = connection.execute("SELECT id, email, status, minutes_limit, retention_days, created FROM accounts"
+        row = connection.execute("SELECT id, email, status, minutes_limit, retention_days, theme, created FROM accounts"
                                  " WHERE id = ?", (account_id,)).fetchone()
     return dict(row) if row else None
 
@@ -71,6 +71,12 @@ def set_retention(account_id, days):
         raise ValueError("보관 기간은 30·90·365일 또는 직접 지울 때까지예요.")
     with db.control() as connection:
         connection.execute("UPDATE accounts SET retention_days = ? WHERE id = ?", (days, account_id))
+
+
+def set_theme(account_id, theme):
+    """'' follows the system (and keeps the live screen dark), or 'light' / 'dark' everywhere."""
+    with db.control() as connection:
+        connection.execute("UPDATE accounts SET theme = ? WHERE id = ?", (theme, account_id))
 
 
 def delete_account(account_id):

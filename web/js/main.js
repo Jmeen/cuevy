@@ -4,7 +4,7 @@
 import { $, api } from './api.js';
 import { openHome } from './home.js';
 import { openLive } from './live.js';
-import { mountMenu } from './menu.js';
+import { applyTheme, mountMenu } from './menu.js';
 import { openResult } from './result.js';
 
 let replayFile = null;
@@ -51,7 +51,7 @@ async function showLogin() {
 
 async function boot() {
   try {
-    await api('GET', '/v1/me');
+    applyTheme((await api('GET', '/v1/me')).theme);
   } catch (error) {
     if (error.status !== 401) throw error;
     await showLogin();

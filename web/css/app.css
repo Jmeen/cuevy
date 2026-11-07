@@ -1,6 +1,7 @@
-/* Brand from cuevy.work: ink, violet, cream, lime. Home and result are light (read at a desk);
-   the live screen is always dark ink, with the answer card the brightest thing on it, so a
-   laptop on a meeting table reads at a glance and draws little attention from across it. */
+/* Brand from cuevy.work: ink, violet, cream, lime. The theme is the account's choice on <html>
+   (data-theme light or dark). Without one, home and result follow the system and the live
+   screen is dark ink, with the answer card the brightest thing on it, so a laptop on a meeting
+   table reads at a glance and draws little attention from across it. */
 @font-face {
   font-family: "Pretendard Variable"; font-weight: 45 920; font-style: normal; font-display: swap;
   src: url("/fonts/PretendardVariable-1.3.9.woff2") format("woff2-variations");
@@ -10,19 +11,23 @@
   --accent: #7456f6; --accent-strong: #4b30d6; --accent-text: #ffffff; --chip: #eeeafe; --chip-text: #4b30d6;
   --lime: #c9f36b; --lime-text: #191b2e; --good: #2f7d32; --warn: #a15c00; --danger: #c62828;
   --shadow: 0 1px 2px rgb(25 27 46 / 0.04), 0 4px 16px rgb(25 27 46 / 0.04);
-  --radius: 14px; --gap: 16px; --night: #14152a;
+  --card-bg: #ffffff; --answer: #191b2e; --signal: #2f7d32; --meter: #7456f6; --hover: #4b30d6; --radius: 14px; --gap: 16px;
   font-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #14152a; --surface: #1c1d36; --raised: #22244a; --text: #ecebf7; --muted: #a6a8c4; --line: #2f3156;
-    --accent: #7456f6; --accent-strong: #b9a8ff; --chip: #2a2a52; --chip-text: #d4cbff; --good: #c9f36b;
-    --warn: #ffb74d; --danger: #ff8a80; --shadow: none; color-scheme: dark; }
-}
-.live { --bg: #14152a; --surface: #1c1d36; --raised: #22244a; --text: #ecebf7; --muted: #a6a8c4; --line: #2f3156;
+/* The same dark tokens twice: a media query cannot share a rule with a selector. */
+:root[data-theme=dark], :root:not([data-theme]):has(> body > #live:not([hidden])) {
+  --bg: #14152a; --surface: #1c1d36; --raised: #22244a; --text: #ecebf7; --muted: #a6a8c4; --line: #2f3156;
   --accent: #7456f6; --accent-strong: #b9a8ff; --chip: #2a2a52; --chip-text: #d4cbff; --good: #c9f36b;
-  --warn: #ffb74d; --danger: #ff8a80; --shadow: none; color-scheme: dark; color: var(--text); }
-body:has(> #live:not([hidden])) { background: var(--night); }
+  --warn: #ffb74d; --danger: #ff8a80; --shadow: none; --card-bg: #1f2045; --answer: #ffffff; --signal: #c9f36b;
+  --meter: #c9f36b; --hover: #8a70ff; color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #14152a; --surface: #1c1d36; --raised: #22244a; --text: #ecebf7; --muted: #a6a8c4; --line: #2f3156;
+    --accent: #7456f6; --accent-strong: #b9a8ff; --chip: #2a2a52; --chip-text: #d4cbff; --good: #c9f36b;
+    --warn: #ffb74d; --danger: #ff8a80; --shadow: none; --card-bg: #1f2045; --answer: #ffffff; --signal: #c9f36b;
+    --meter: #c9f36b; --hover: #8a70ff; color-scheme: dark; }
+}
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }  /* button and label rules below must not bring hidden things back */
@@ -44,8 +49,7 @@ time, .gauge-text, #live-elapsed, .event-time { font-variant-numeric: tabular-nu
 /* Controls */
 button, .button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--accent);
   background: var(--accent); color: var(--accent-text); cursor: pointer; display: inline-block; text-decoration: none; line-height: 1.3; }
-button:hover, .button:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
-.live button:hover { background: #8a70ff; border-color: #8a70ff; }
+button:hover, .button:hover { background: var(--hover); border-color: var(--hover); }
 button.danger { background: transparent; color: var(--danger); border-color: currentColor; }
 button.danger:hover { background: transparent; opacity: 0.8; }
 button.link { background: none; border: none; color: var(--accent-strong); padding: 0 4px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
@@ -71,6 +75,9 @@ a.chip { text-decoration: none; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.1rem; letter-spacing: -0.04em; color: var(--text); text-decoration: none; }
 .brand img { width: 30px; height: 30px; border-radius: 9px; }
 .topbar .controls { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.theme-button { margin-left: auto; text-decoration: none; font-size: 1.15rem; padding: 2px 6px; }
+.controls .theme-button { margin-left: 0; }
+.theme-button + .menu-button { margin-left: 4px; }
 .menu-button { margin-left: auto; }
 .topbar .controls + .menu-button { margin-left: 8px; }
 .status { font-weight: 600; font-size: 0.85rem; padding: 3px 10px; border-radius: 999px; background: var(--chip); color: var(--chip-text); }
@@ -134,21 +141,21 @@ button.primary { width: 100%; padding: 13px; font-size: 1.02rem; }
 #live-elapsed { font-size: 0.95rem; }
 .live .controls .check { font-size: 0.88rem; color: var(--muted); }
 .card { grid-area: card; display: flex; flex-direction: column; justify-content: center; padding: 26px 30px;
-  background: #1f2045; border: 2px solid var(--accent); box-shadow: 0 0 0 6px rgb(116 86 246 / 0.12); overflow-y: auto; }
+  background: var(--card-bg); border: 2px solid var(--accent); box-shadow: 0 0 0 6px rgb(116 86 246 / 0.12); overflow-y: auto; }
 .captions { grid-area: captions; display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; }
 .board { grid-area: board; overflow-y: auto; }
 .live.lite .live-grid { grid-template-columns: 1fr; grid-template-areas: "captions"; grid-template-rows: minmax(0, 1fr); }
 .live.lite .card, .live.lite .board, .live.lite .caption .ask { display: none; }
 .card-kind { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.02em; color: var(--accent-strong); margin-bottom: 4px; }
-.card.suggest .card-kind { color: var(--lime); }
+.card.suggest .card-kind { color: var(--signal); }
 .card.emphasis .card-kind { color: var(--warn); }
 .card-heard { color: var(--muted); font-size: 0.95rem; margin-bottom: 10px; }
-.card-answer p { font-size: clamp(1.4rem, 1.1rem + 0.9vw, 1.75rem); line-height: 1.4; font-weight: 650; letter-spacing: -0.025em; margin: 4px 0; color: #ffffff; }
+.card-answer p { font-size: clamp(1.4rem, 1.1rem + 0.9vw, 1.75rem); line-height: 1.4; font-weight: 650; letter-spacing: -0.025em; margin: 4px 0; color: var(--answer); }
 .card-answer p.muted { color: var(--muted); font-weight: 500; font-size: 1.1rem; }
 .card-source { margin-top: 14px; }
 .card-source .quote { color: var(--muted); font-size: 0.85rem; }
 .card-follow { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 1.08rem; }
-.card-follow strong { color: var(--lime); margin-right: 4px; }
+.card-follow strong { color: var(--signal); margin-right: 4px; }
 .card-empty { color: var(--muted); font-size: 1.05rem; text-align: center; }
 .card .chips { justify-content: flex-start; }
 .captions h2 { margin: 0 0 4px; font-size: 0.85rem; color: var(--muted); }
@@ -167,8 +174,8 @@ button.primary { width: 100%; padding: 13px; font-size: 1.02rem; }
 /* Goal board (01 기능 3) */
 .board h2 { display: flex; align-items: baseline; gap: 6px; }
 .gauge { position: relative; height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 4px 0 8px; }
-.gauge-fill { position: absolute; inset: 0 auto 0 0; background: var(--lime); z-index: 1; }
-.gauge-partial { position: absolute; top: 0; bottom: 0; left: 0; background: var(--lime); opacity: 0.3; }
+.gauge-fill { position: absolute; inset: 0 auto 0 0; background: var(--meter); z-index: 1; }
+.gauge-partial { position: absolute; top: 0; bottom: 0; left: 0; background: var(--meter); opacity: 0.3; }
 .gauge-text { margin-bottom: 4px; }
 .gauge-text strong { font-size: 1.6rem; letter-spacing: -0.03em; margin-right: 4px; }
 .goals { list-style: none; margin: 8px 0 0; padding: 0; }
@@ -215,7 +222,7 @@ dialog > * + * { margin-top: 10px; }
   .goal-strip { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 2px 0;
     color: var(--text); font-weight: 500; text-align: left; overflow-x: auto; scrollbar-width: none; }
   .goal-strip:hover { background: none; }
-  .goal-strip strong { font-size: 1.05rem; color: var(--lime); white-space: nowrap; }
+  .goal-strip strong { font-size: 1.05rem; color: var(--signal); white-space: nowrap; }
   .goal-strip .chip { white-space: nowrap; flex: none; background: var(--raised); color: var(--muted); }
   .goal-strip .chip.secured, .goal-strip .chip.partial { color: var(--good); }
   .board.open .goal-strip { margin-bottom: 8px; }

@@ -8,6 +8,7 @@ import { openAudio } from './capture.js';
 import { mountCaptions } from './captions.js';
 import { CardView } from './card.js';
 import { onTick } from './clock.js';
+import { themeButton } from './menu.js';
 import { Transcriber } from './transcribe.js';
 
 const STATUS = { idle: '대기', listening: '● 듣는 중', paused: '일시정지', reconnecting: '다시 연결 중…', error: '연결 문제', ended: '종료됨' };
@@ -160,6 +161,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
   const endButton = $('#live-end');
   const translateBox = $('#live-translate');
   const coachingBox = $('#live-coaching');
+  if (!root.querySelector('.theme-button')) $('#live .controls').prepend(themeButton());
   translateBox.checked = meeting.translate;
   translateBox.closest('label').hidden = meeting.language === 'ko';
   coachingBox.checked = meeting.coaching;
