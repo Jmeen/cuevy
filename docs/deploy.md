@@ -1,38 +1,56 @@
-# 큐비 배포 (Lightsail 서울, 02 4.4)
+# 큐비 배포 (Google Cloud 서울, 02 4.4)
 
-서버 한 대에 앱(uvicorn 1프로세스)과 Caddy(HTTPS)를 Docker Compose로 올린다. 데이터는 추가 디스크 `/data`에 있고, 매일 스냅샷을 7일 보관한다. 파일은 `Dockerfile`, `deploy/compose.yml`, `deploy/Caddyfile`, `deploy/.env.example`, `deploy/update.sh`.
+서버 한 대에 앱(uvicorn 1프로세스)과 Caddy(HTTPS)를 Docker Compose로 올린다. 데이터는 따로 붙인 디스크 `/data`에 있고, 매일 스냅샷을 7일 보관한다. 파일은 `Dockerfile`, `deploy/compose.yml`, `deploy/Caddyfile`, `deploy/.env.example`, `deploy/update.sh`.
 
-**검증 범위 (11-07):** 앱은 Windows에서 pytest와 브라우저로 확인했다. 이 PC에는 Docker와 리눅스(WSL)가 없어 이미지 빌드, Compose, Caddy 설정은 아직 한 번도 실행하지 않았다. 첫 배포 때 아래 순서대로 하면서 어긋나는 곳을 고친다.
+처음 설계(02 4.4)는 AWS Lightsail이었는데, Google for Startups 크레딧을 쓰려고 Google Cloud Compute Engine으로 바꿨다(11-07). 서버, Gemini 키, Google 로그인 OAuth 클라이언트가 한 프로젝트와 결제 계정에 모인다. 결제가 연결된 프로젝트의 키는 유료 등급이다. 기존 앱(`app.cuevy.work`)과 소개 사이트는 AWS에 그대로 있다. Cloud Run은 쓰지 않는다: 진행 중 미팅을 메모리에, 데이터를 로컬 디스크의 SQLite에 두기 때문에 계속 켜져 있는 VM 한 대가 맞다.
 
-## 1. 콘솔에서 할 일
+**검증 범위 (11-07):** 앱은 Windows에서 pytest와 브라우저로 확인했다. 이미지 빌드, Compose, Caddy는 첫 배포 때 처음 실행한다.
 
-| 무엇 | 어떻게 | 비용 |
+## 1. 만들 것 (gcloud, 이 PC에서)
+
+| 무엇 | 이름 | 비용(대략, 크레딧에서 차감) |
 | --- | --- | --- |
-| 인스턴스 | Lightsail › 서울(ap-northeast-2) › Linux/Unix › OS 전용 › Ubuntu 24.04 LTS › 2GB | 월 $12 |
-| 고정 IP | 네트워킹 › 고정 IP 생성 › 인스턴스에 연결 | 연결 중 무료 |
-| 방화벽 | SSH 22(내 IP만), HTTP 80(인증서 발급), HTTPS 443 TCP. 443 UDP는 선택(HTTP/3) | |
-| 추가 디스크 | 스토리지 › 디스크 생성(서울, 같은 가용 영역, 20GB) › 인스턴스에 연결. Lightsail 디스크는 저장 시 암호화된다 | 월 약 $2 |
-| 자동 스냅샷 | **인스턴스와 디스크 둘 다** 자동 스냅샷을 켠다. 최근 7개를 보관한다. 전사는 디스크 쪽에 있다 | GB당 월 $0.05 |
-| 도메인 | 새 주소(예: `next.cuevy.work`)의 A 레코드를 고정 IP로. `app.cuevy.work`는 현행 앱이 전환 때까지 쓴다(02 10절) | |
-| Google OAuth | 웹 애플리케이션 클라이언트 1개. 승인된 리디렉션 URI 두 개: `https://주소/v1/auth/google/callback`, `https://주소/v1/calendar/callback`. 동의 화면 범위는 `openid`, `email`, `calendar.readonly` | |
-| Gemini 키 | **결제 계정에 연결된 유료 등급 키.** 무료 등급 키에는 고객 미팅을 보내지 않는다(01 A11) | 사용량 |
+| VM | `cuevy-1`, e2-small(2GB), 서울 `asia-northeast3-a`, Ubuntu 24.04 LTS, 부팅 디스크 10GB | 월 약 $15 |
+| 데이터 디스크 | `cuevy-data`, pd-balanced 20GB, `/data`에 마운트. 저장 시 암호화된다 | 월 약 $2.5 |
+| 고정 IP | `cuevy-ip` (서울 리전) | 월 약 $3.5 |
+| 스냅샷 일정 | `cuevy-daily`, 매일 1회, 7일 보관. **데이터 디스크와 부팅 디스크 둘 다** 붙인다 | 사용량만큼(수십 센트) |
+| 방화벽 | `cuevy-web`: TCP 80(인증서 발급)·443, UDP 443. SSH는 기본 규칙(`default-allow-ssh`) | |
+| 도메인 | Cloudflare에서 `next` A 레코드를 고정 IP로, **프록시 끔(DNS only)**. Caddy가 인증서를 직접 받는다 | |
+| Google OAuth | 같은 프로젝트의 웹 애플리케이션 클라이언트. 승인된 리디렉션 URI: `https://next.cuevy.work/v1/auth/google/callback`, `https://next.cuevy.work/v1/calendar/callback`. 범위 `openid`, `email`, `calendar.readonly` | |
+| Gemini 키 | 같은 프로젝트(결제 연결)에서 만든 키. 무료 등급 키에는 고객 미팅을 보내지 않는다(01 A11) | 사용량 |
 
-디스크 자동 스냅샷 메뉴가 콘솔에 보이지 않으면 인스턴스 스냅샷만으로는 디스크가 백업되지 않는다. 그 경우 바로 알려 달라(백업 방법을 바꿔야 한다).
+```bash
+P=프로젝트ID; Z=asia-northeast3-a; R=asia-northeast3
+gcloud config set project $P
+gcloud services enable compute.googleapis.com
+gcloud compute addresses create cuevy-ip --region $R
+gcloud compute resource-policies create snapshot-schedule cuevy-daily --region $R \
+  --daily-schedule --start-time 18:00 --max-retention-days 7 --on-source-disk-delete keep-auto-snapshots
+gcloud compute disks create cuevy-data --zone $Z --size 20GB --type pd-balanced --resource-policies cuevy-daily
+gcloud compute instances create cuevy-1 --zone $Z --machine-type e2-small \
+  --image-family ubuntu-2404-lts-amd64 --image-project ubuntu-os-cloud --boot-disk-size 10GB \
+  --address cuevy-ip --tags cuevy-web --disk name=cuevy-data,device-name=cuevy-data,mode=rw,boot=no
+gcloud compute disks add-resource-policies cuevy-1 --zone $Z --resource-policies cuevy-daily
+gcloud compute firewall-rules create cuevy-web --target-tags cuevy-web --allow tcp:80,tcp:443,udp:443
+gcloud compute addresses describe cuevy-ip --region $R --format 'value(address)'   # DNS에 넣을 주소
+```
 
-## 2. 서버 설치 (SSH, 처음 한 번)
+스냅샷 시각 18:00은 UTC라 한국 시간 새벽 3시다.
+
+## 2. 서버 설치 (`gcloud compute ssh cuevy-1 --zone asia-northeast3-a`, 처음 한 번)
 
 ```bash
 sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 git
 sudo usermod -aG docker $USER && newgrp docker
 ```
 
-추가 디스크를 `/data`에 붙인다. **`mkfs`는 새 디스크에 처음 한 번만.** 스냅샷에서 만든 디스크에 하면 데이터가 지워진다.
+데이터 디스크를 `/data`에 붙인다. **`mkfs`는 새 디스크에 처음 한 번만.** 스냅샷에서 만든 디스크에 하면 데이터가 지워진다.
 
 ```bash
-lsblk                                   # 연결한 20GB 디스크 이름 확인 (예: nvme1n1)
-sudo mkfs.ext4 /dev/nvme1n1             # 새 디스크일 때만
+D=/dev/disk/by-id/google-cuevy-data
+sudo mkfs.ext4 -m 0 $D                  # 새 디스크일 때만
 sudo mkdir -p /data
-echo "UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1) /data ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
+echo "UUID=$(sudo blkid -s UUID -o value $D) /data ext4 defaults,nofail,discard 0 2" | sudo tee -a /etc/fstab
 sudo mount -a && df -h /data
 sudo mkdir -p /data/cuevy /data/caddy && sudo chown 1000:1000 /data/cuevy
 ```
@@ -82,10 +100,15 @@ docker compose exec app python -m server.cli invite 나@회사.com
    ```bash
    docker compose exec app python -m server.cli check --save /data/drill-counts.json
    ```
-2. 콘솔에서 디스크의 수동 스냅샷을 만든다.
-3. 그 스냅샷으로 새 디스크를 만들어 같은 인스턴스에 연결하고 마운트한다. **`mkfs` 하지 않는다.**
+2. 이 PC에서 데이터 디스크의 수동 스냅샷을 만들고, 그것으로 새 디스크를 만들어 같은 VM에 붙인다.
    ```bash
-   lsblk && sudo mkdir -p /mnt/restore && sudo mount /dev/nvme2n1 /mnt/restore
+   gcloud compute snapshots create cuevy-drill --source-disk cuevy-data --source-disk-zone $Z
+   gcloud compute disks create cuevy-drill --zone $Z --source-snapshot cuevy-drill --type pd-balanced
+   gcloud compute instances attach-disk cuevy-1 --zone $Z --disk cuevy-drill --device-name cuevy-drill
+   ```
+3. 서버에서 마운트한다. **`mkfs` 하지 않는다.**
+   ```bash
+   sudo mkdir -p /mnt/restore && sudo mount /dev/disk/by-id/google-cuevy-drill /mnt/restore
    ```
 4. 복원된 폴더를 저장한 개수와 비교하고, 그 폴더로 앱이 뜨는지 본다.
    ```bash
@@ -95,9 +118,9 @@ docker compose exec app python -m server.cli invite 나@회사.com
    sleep 5 && curl -s localhost:8800/v1/health && docker stop drill
    ```
    `문제 없음`과 `{"ok":true}`가 나오면 통과다. 표의 개수(미팅, 턴, 덱 등)를 기록에 옮긴다.
-5. 정리: `sudo umount /mnt/restore`, 콘솔에서 시험 디스크 분리·삭제, 수동 스냅샷 삭제, `/data/cuevy/drill-counts.json` 삭제.
+5. 정리: 서버에서 `sudo umount /mnt/restore`와 `rm /data/cuevy/drill-counts.json`, 이 PC에서 `gcloud compute instances detach-disk cuevy-1 --zone $Z --disk cuevy-drill`, `gcloud compute disks delete cuevy-drill --zone $Z`, `gcloud compute snapshots delete cuevy-drill`.
 
-**11-07 로컬 예행:** 개발 데이터(데이터베이스 2개, 미팅 16, 턴 49, 덱 파일 1)를 서버를 끄지 않고 `backup`으로 복사해 `check --against`로 비교했다. 모든 개수가 같았고 무결성 검사도 통과했다. 그 사본으로 띄운 서버에서 홈, 지난 미팅, 결과 화면(5/5 확보 미팅)이 그대로 열렸다. Lightsail 스냅샷으로 하는 실제 시험은 아직이다.
+**11-07 로컬 예행:** 개발 데이터(데이터베이스 2개, 미팅 16, 턴 49, 덱 파일 1)를 서버를 끄지 않고 `backup`으로 복사해 `check --against`로 비교했다. 모든 개수가 같았고 무결성 검사도 통과했다. 그 사본으로 띄운 서버에서 홈, 지난 미팅, 결과 화면(5/5 확보 미팅)이 그대로 열렸다. Google Cloud 스냅샷으로 하는 실제 시험은 아직이다.
 
 ## 5. 전환
 

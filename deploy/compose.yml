@@ -1,4 +1,4 @@
-# 큐비 on one Lightsail machine: the app and Caddy for HTTPS (02 4.4, docs/deploy.md).
+# 큐비 on one Google Cloud VM: the app and Caddy for HTTPS (02 4.4, docs/deploy.md).
 # Run from this folder, next to a .env made from .env.example:  docker compose up -d --build
 name: cuevy
 
@@ -11,7 +11,7 @@ services:
       CUEVY_DATA: /data
       CUEVY_PUBLIC_URL: https://${CUEVY_DOMAIN:?set CUEVY_DOMAIN in .env}
     volumes:
-      # The added Lightsail disk, mounted at /data on the machine (encrypted, snapshotted daily).
+      # The data disk, mounted at /data on the VM (encrypted, snapshotted daily).
       - ${CUEVY_DISK:-/data}/cuevy:/data
     stop_grace_period: 15s
     logging:
