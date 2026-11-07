@@ -10,6 +10,7 @@ class FakeSocket {
   serve(message) { return this.onmessage({ data: JSON.stringify(message) }); }
   ready() { return this.serve({ setupComplete: {} }); }
   drop() { this.onclose && this.onclose(); }
+  refuse(code, reason) { this.onclose && this.onclose({ code, reason }); }
   kinds() {
     return this.sent.map((m) => (m.setup ? 'setup' : m.realtimeInput.activityStart ? 'start'
       : m.realtimeInput.activityEnd ? 'end' : 'audio'));
@@ -20,7 +21,7 @@ globalThis.WebSocket = FakeSocket;
 globalThis.Worker = class { constructor() { worker = this; } };
 globalThis.URL.createObjectURL = () => 'blob:clock';
 
-const { Transcriber } = await import('../../web/js/transcribe.js');
+const { Transcriber, refusal } = await import('../../web/js/transcribe.js');
 const tick = (now = Date.now()) => worker.onmessage({ data: now });
 const pcm = () => new Int16Array(2400).buffer;
 const flushAsync = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -284,4 +285,29 @@ test('a turn dropped because too many wait takes its session with it', async () 
   await sockets[1].serve({ serverContent: { inputTranscription: { text: 'two' } } });
   assert.deepEqual(finals.map((f) => [f.seq, f.text]), [[2, 'two']]);
   await transcriber.abort();
+});
+
+test('a session refused before it is ready backs off and says why', async () => {
+  sockets.length = 0;
+  const { transcriber, statuses } = make();
+  await transcriber.start(1);
+  await flushAsync();
+  sockets[0].refuse(1011, 'Your prepayment credits are depleted. Please go to AI Studio');
+  assert.equal(transcriber.failures, 1);
+  const last = statuses[statuses.length - 1];
+  assert.equal(last[0], 'reconnecting');
+  assert.equal(last[1].message, 'Gemini 결제(크레딧)를 확인해 주세요');
+  // A session that comes up resets the backoff; one that only opened does not.
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  assert.equal(sockets.length, 2);
+  assert.equal(transcriber.failures, 1);
+  await sockets[1].ready();
+  assert.equal(transcriber.failures, 0);
+  await transcriber.stop();
+});
+
+test('refusal reasons in plain words', () => {
+  assert.equal(refusal(1011, 'Resource has been exhausted (e.g. check quota).'), 'Gemini 사용량 한도에 걸렸어요');
+  assert.equal(refusal(1008, 'Unauthenticated'), 'Gemini 연결이 거부됐어요');
+  assert.equal(refusal(1006, ''), '');
 });

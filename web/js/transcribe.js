@@ -39,6 +39,15 @@ function base64(buffer) {
   return btoa(text);
 }
 
+// What Google said when it closed a session that never came up, in words the seller can act on.
+export function refusal(code, reason) {
+  const text = String(reason || '');
+  if (/prepayment|credits|billing|payment/i.test(text)) return 'Gemini 결제(크레딧)를 확인해 주세요';
+  if (/quota|rate|exhausted/i.test(text) || code === 1013) return 'Gemini 사용량 한도에 걸렸어요';
+  if (/api key|permission|denied|unauthenticated|token/i.test(text) || code === 1008) return 'Gemini 연결이 거부됐어요';
+  return text ? text.slice(0, 80) : '';
+}
+
 function setupMessage(info) {
   return {
     setup: {
@@ -66,7 +75,13 @@ class Session {
     this.ws = new WebSocket(`${WS}?access_token=${encodeURIComponent(info.token)}`);
     this.ws.onopen = () => this.ws.send(JSON.stringify(setupMessage(info)));
     this.ws.onmessage = (event) => this.message(event.data);
-    this.ws.onclose = () => { if (!this.closed) { this.closed = true; owner.sessionClosed(this); } };
+    this.ws.onclose = (event = {}) => {
+      if (this.closed) return;
+      this.closed = true;
+      this.closeCode = event.code;
+      this.closeReason = event.reason || '';
+      owner.sessionClosed(this);
+    };
     this.ws.onerror = () => {};
   }
 
@@ -83,6 +98,7 @@ class Session {
     try { message = JSON.parse(typeof data === 'string' ? data : await data.text()); } catch { return; }
     if (message.setupComplete) {
       this.ready = true;
+      this.owner.failures = 0;   // a session that came up resets the backoff, not one that only opened
       this.queue.splice(0).forEach((item) => this.ws.send(JSON.stringify(item)));
     }
     if (message.goAway) {
@@ -285,6 +301,12 @@ export class Transcriber {
 
   sessionClosed(session) {
     this.sessions.delete(session);
+    // Refused before it was ready (billing, quota, a bad token): wait longer each time, and
+    // say why, instead of asking for a new token every half second.
+    if (!session.ready) {
+      this.failures += 1;
+      this.lastRefusal = refusal(session.closeCode, session.closeReason);
+    }
     session.pending = [];
     const mine = this.unfinished.filter((turn) => turn.session === session);
     if (this.stopping) { mine.forEach((turn) => this.finish(turn)); return; }
@@ -303,13 +325,13 @@ export class Transcriber {
   async reconnect() {
     if (this.reconnecting) return;
     this.reconnecting = true;
-    this.handlers.onStatus('reconnecting', {});
+    this.handlers.onStatus('reconnecting', { message: this.lastRefusal || '' });
     while (!this.stopping) {
       await new Promise((resolve) => setTimeout(resolve, BACKOFF[Math.min(this.failures, BACKOFF.length - 1)]));
       if (this.stopping) break;
       try {
         this.session = await this.open();
-        this.failures = 0;
+        this.lastRefusal = '';
         this.resend();
         this.handlers.onStatus('listening', {});
         break;
