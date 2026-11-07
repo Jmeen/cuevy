@@ -2,3 +2,4 @@
 *.sh eol=lf
 Dockerfile eol=lf
 deploy/* eol=lf
+*.cmd eol=crlf
