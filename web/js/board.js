@@ -46,7 +46,12 @@ export class BoardView {
     const partial = this.goals.filter((goal) => goal.status === 'partial').length;
     const partialWidth = total ? Math.round((100 * partial) / total) : 0;
     const final = this.goals.some((goal) => goal.final);
-    this.root.replaceChildren(...[  // replaceChildren() would print a missing part as "null"
+    // Phone and iPad portrait show only this strip; a tap opens the whole board under it.
+    const strip = element('button', { type: 'button', class: 'goal-strip', 'aria-expanded': String(this.root.classList.contains('open')),
+      onclick: () => { this.root.classList.toggle('open'); this.render(); } },
+      element('strong', {}, `${percent}% · ${secured}/${total}`),
+      this.goals.map((goal) => element('span', { class: `chip ${goal.status}` }, `${MARK[goal.status]} ${goal.label}`)));
+    this.root.replaceChildren(strip, element('div', { class: 'board-full' }, ...[
       element('h2', {}, '목표 답변', final ? element('span', { class: 'muted small' }, ' · 최종') : null),
       element('div', { class: 'gauge', role: 'img', 'aria-label': `${total}개 중 ${secured}개 확보, ${percent}%` },
         element('div', { class: 'gauge-fill', style: `width:${percent}%` }),
@@ -60,7 +65,7 @@ export class BoardView {
           type: 'button', class: `chip${point.covered_seq ? ' covered' : ''}`, title: point.quote ? `“${point.quote}”` : point.page,
           onclick: () => point.covered_seq && this.onJump(point.covered_seq),
         }, `${point.covered_seq ? '☑' : '☐'} ${point.text}`)))) : null,
-    ].filter(Boolean));
+    ].filter(Boolean)));
   }
 
   item(goal) {

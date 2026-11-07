@@ -169,8 +169,9 @@ export class CardView {
 
   renderSuggestion(root) {
     const { label, question, emphasis } = this.suggestion;
+    root.classList.toggle('emphasis', Boolean(emphasis));
     root.append(
-      element('p', { class: 'card-heard' }, emphasis ? `곧 끝나요 · 아직 못 받은 답: ${label}` : `지금 물어보기 좋은 질문 · ${label}`),
+      element('p', { class: 'card-kind' }, emphasis ? `곧 끝나요 · 아직 못 받은 답: ${label}` : `지금 물어보기 좋은 질문 · ${label}`),
       element('div', { class: 'card-answer' }, element('p', {}, question)));
     if (this.reportedQuestion !== question) { this.reportedQuestion = question; this.report([question]); }
   }
@@ -180,6 +181,8 @@ export class CardView {
     root.replaceChildren();
     const card = this.current;
     this.mode = this.showsSuggestion() ? 'suggest' : 'card';
+    root.classList.toggle('suggest', this.mode === 'suggest');
+    root.classList.remove('emphasis');
     if (this.mode === 'suggest') {
       this.renderSuggestion(root);
     } else if (!card) {
@@ -192,7 +195,8 @@ export class CardView {
           : element('span', { class: 'chip' }, `근거 ${card.page.text}`),
         card.quote ? element('span', { class: 'quote' }, ` “${card.quote}”`) : null) : null;
       root.append(...[  // append() would print a missing part as "null"
-        card.heard ? element('p', { class: 'card-heard' }, `들은 질문: “${card.heard}”`) : null,
+        card.heard ? element('p', { class: 'card-kind' }, '들은 질문') : null,
+        card.heard ? element('p', { class: 'card-heard' }, `“${card.heard}”`) : null,
         element('div', { class: 'card-answer' }, card.lines.length
           ? card.lines.map((line) => element('p', {}, line))
           : element('p', { class: 'muted' }, '답을 찾는 중…')),

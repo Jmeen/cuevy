@@ -65,7 +65,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
 
   let state = meeting.status === 'live' ? 'idle' : 'ended';
   const status = $('#live-status');
-  const setState = (next, detail = '') => { state = next; status.textContent = STATUS[next] + (detail ? ` · ${detail}` : ''); };
+  const setState = (next, detail = '') => { state = next; status.dataset.state = next; status.textContent = STATUS[next] + (detail ? ` · ${detail}` : ''); };
   setState(state);
 
   // Events from the server ------------------------------------------------------------------

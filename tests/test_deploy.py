@@ -26,6 +26,10 @@ def test_health_and_security_headers(client):
     assert "unsafe-inline" not in policy
     assert page.headers["permissions-policy"].startswith("microphone=(self)")
     assert client.get("/v1/me").headers["x-content-type-options"] == "nosniff"
+    assert page.headers["cache-control"] == "no-cache"
+    font = client.get("/fonts/PretendardVariable-1.3.9.woff2")  # served here: the CSP allows no font host
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert "immutable" in font.headers["cache-control"]
 
 
 def test_request_log_has_no_query_or_content(client, caplog):

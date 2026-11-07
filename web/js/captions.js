@@ -18,7 +18,7 @@ export class Captions {
       this.note(Date.now() / 1000, text);
       try { await api('POST', `/v1/meetings/${this.meetingId}/notes`, { t: Date.now() / 1000, text }); } catch { input.value = text; }
     });
-    root.replaceChildren(this.list, this.interimLine, element('div', { class: 'memo' }, input));
+    root.replaceChildren(element('h2', {}, '자막'), this.list, this.interimLine, element('div', { class: 'memo' }, input));
   }
 
   stickToBottom(update) {

@@ -8,6 +8,7 @@ Run: ``python -m uvicorn server.app:app --port 8000``
 import asyncio
 import json
 import logging
+import mimetypes
 import time
 from contextlib import asynccontextmanager
 
@@ -59,6 +60,7 @@ CONTENT_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self'; img-
 SECURITY_HEADERS = {"Content-Security-Policy": CONTENT_POLICY, "X-Content-Type-Options": "nosniff",
                     "Referrer-Policy": "same-origin", "Permissions-Policy": "microphone=(self), camera=()"}
 QUIET_PATHS = {"/v1/health", "/v1/time"}
+mimetypes.add_type("font/woff2", ".woff2")  # not in every system's table (Windows)
 _requests = logging.getLogger("uvicorn.error")  # uvicorn's own handler; its access log is off
 
 
@@ -75,7 +77,9 @@ async def web_headers(request: Request, call_next):
                        (time.perf_counter() - started) * 1000)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
-    if not request.url.path.startswith("/v1/") and "cache-control" not in response.headers:
+    if request.url.path.startswith("/fonts/"):  # versioned in the file name
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not request.url.path.startswith("/v1/") and "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-cache"
     return response
 
