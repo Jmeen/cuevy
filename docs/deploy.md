@@ -37,6 +37,14 @@ gcloud compute addresses describe cuevy-ip --region $R --format 'value(address)'
 
 스냅샷 시각 18:00은 UTC라 한국 시간 새벽 3시다.
 
+**11-07 실제로 만든 것:** 조직 durihanalab.com의 프로젝트 `cuevy-app`(결제 "내 결제 계정", 스타트업 크레딧), VM `cuevy-1` 외부 IP `34.64.221.206`. 조직 정책이 모든 VM의 외부 IP를 막고 있어(`compute.vmExternalIpAccess`), 이 프로젝트에만 `cuevy-1` 하나를 허용하는 예외를 넣었다.
+
+```bash
+gcloud resource-manager org-policies allow compute.vmExternalIpAccess   projects/cuevy-app/zones/asia-northeast3-a/instances/cuevy-1 --project cuevy-app
+```
+
+기본 네트워크의 `default-allow-rdp`(3389 전체 공개)는 지웠다. SSH는 조직 정책상 OS Login(Google 계정)으로만 들어간다. 결제 계정에 붙일 수 있는 프로젝트는 5개까지다. Windows에서는 gcloud가 설치된 경로의 공백 때문에 `gcloud compute ssh/scp`를 Git Bash가 아니라 PowerShell에서 실행한다. 긴 명령은 파일로 올려(`gcloud compute scp`) 서버에서 실행한다.
+
 ## 2. 서버 설치 (`gcloud compute ssh cuevy-1 --zone asia-northeast3-a`, 처음 한 번)
 
 ```bash
