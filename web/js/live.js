@@ -4,7 +4,7 @@
 
 import { $, api, element } from './api.js';
 import { BoardView } from './board.js';
-import { openAudio } from './capture.js';
+import { canShareSound, openAudio } from './capture.js';
 import { mountCaptions } from './captions.js';
 import { CardView } from './card.js';
 import { onTick } from './clock.js';
@@ -157,6 +157,8 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
 
   // Controls ----------------------------------------------------------------------------------
   const startButton = $('#live-start');
+  const sourceSelect = $('#live-source');
+  sourceSelect.hidden = Boolean(replayFile) || !canShareSound() || state === 'ended';  // phones cannot share sound
   const pauseButton = $('#live-pause');
   const endButton = $('#live-end');
   const endGroup = $('#live-end-group');
@@ -188,10 +190,12 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
       transcriber = makeTranscriber();
       await transcriber.start(firstSeq());
       if (closed) return;
-      audio = await openAudio((chunk) => transcriber?.chunk(chunk), replayFile);  // the last chunks may come after a release
+      // The last chunks may come after a release, hence transcriber?.
+      audio = await openAudio((chunk) => transcriber?.chunk(chunk), replayFile, sourceSelect.value);
       if (closed) return;
       audio.onEnded(() => { if (state === 'listening') lost(); });
-      setState('listening', audio.kind === 'file' ? `재생: ${audio.label}` : '');
+      setState('listening', audio.kind === 'file' ? `재생: ${audio.label}` : audio.kind === 'call' ? audio.label : '');
+      sourceSelect.disabled = true;
       startButton.hidden = true;
       pauseButton.hidden = false;
       pauseButton.textContent = '일시정지';
@@ -206,6 +210,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
       if (closed) return;
       setState('error', error.message || '마이크를 열 수 없어요');
       startButton.disabled = false;
+      sourceSelect.disabled = false;
     }
   }
   async function release() {
@@ -227,6 +232,7 @@ export async function openLive(meetingId, { replayFile = null, onEnded } = {}) {
     pauseButton.hidden = true;
     startButton.hidden = false;
     startButton.disabled = false;
+    sourceSelect.disabled = false;
     startButton.textContent = '다시 듣기';
   }
   pauseButton.onclick = async () => {

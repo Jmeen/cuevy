@@ -90,6 +90,10 @@
       <div class="controls">
         <label class="check"><input id="live-translate" type="checkbox"> 번역</label>
         <label class="check"><input id="live-coaching" type="checkbox"> 코칭</label>
+        <select id="live-source" aria-label="듣는 소리" title="Zoom·Meet 같은 화상 미팅은 컴퓨터 소리도 들어야 상대 목소리가 잡혀요">
+          <option value="mic">마이크</option>
+          <option value="call">마이크 + 컴퓨터 소리 (화상 미팅)</option>
+        </select>
         <button id="live-start" type="button">듣기 시작</button>
         <button id="live-pause" type="button" hidden>일시정지</button>
         <div id="live-end-group" class="split">
