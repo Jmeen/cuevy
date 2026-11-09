@@ -6,6 +6,8 @@
 
 **첫 배포 (11-07):** `https://next.cuevy.work`에 올렸다. 이미지 빌드, Compose, Caddy 인증서, HTTP→HTTPS 308, 보안 헤더, `/v1/health`, 로그인 방법(Google만, 개발 토큰과 시험 도구 꺼짐)을 확인했다. Google 로그인 화면은 외부·테스트 모드라 [대상](https://console.cloud.google.com/auth/audience?project=cuevy-app)의 테스트 사용자만 로그인한다(최대 100명). 파일럿 참여자는 거기와 `server.cli invite` 둘 다에 넣는다. 서버 `.env`는 이 PC에서 `gcloud compute scp`로 올렸다(Gemini 키는 프로젝트에서 직접 읽어 화면에 내지 않음).
 
+**Gemini 키 (11-09 교체):** 스타트업 크레딧 결제 계정("내 결제 계정")에서는 AI Studio의 Gemini API가 선불 충전을 요구해 402(prepayment credits depleted)로 거절됐다. 그래서 서버 키는 후불로 잘 되는 Durihanalab 프로젝트(`gen-lang-client-0289229182`, 결제 계정 …4B25)의 Gemini 전용 키 "cuevy-1 server (next.cuevy.work)"를 쓴다. VM은 계속 `cuevy-app`(크레딧)에 있다. 키 상태는 컨테이너 안에서 `tokens.issue`와 `llm.complete`를 한 번씩 불러 확인한다.
+
 ## 1. 만들 것 (gcloud, 이 PC에서)
 
 | 무엇 | 이름 | 비용(대략, 크레딧에서 차감) |
