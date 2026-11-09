@@ -8,6 +8,17 @@
 
 **Gemini 키 (11-09 교체):** 스타트업 크레딧 결제 계정("내 결제 계정")에서는 AI Studio의 Gemini API가 선불 충전을 요구해 402(prepayment credits depleted)로 거절됐다. 그래서 서버 키는 후불로 잘 되는 Durihanalab 프로젝트(`gen-lang-client-0289229182`, 결제 계정 …4B25)의 Gemini 전용 키 "cuevy-1 server (next.cuevy.work)"를 쓴다. VM은 계속 `cuevy-app`(크레딧)에 있다. 키 상태는 컨테이너 안에서 `tokens.issue`와 `llm.complete`를 한 번씩 불러 확인한다.
 
+**Vertex AI (11-09):** 서버가 직접 부르는 호출(답 카드, 목표 판정, 덱 읽기, 브리프, 마무리)은 `cuevy-app`의 Vertex AI(location `global`)로 간다. 스타트업 크레딧이 붙은 결제 계정이다. 키 없이 VM 서비스 계정 `cuevy-runtime`(역할 `roles/aiplatform.user`만, VM 범위 `cloud-platform`)으로 인증한다. 서버 `.env`의 `CUEVY_VERTEX_PROJECT=cuevy-app`가 이것을 켠다. 브라우저의 실시간 전사 토큰은 Developer API에서만 발급되므로 `GEMINI_API_KEY`(Durihanalab 키)가 계속 맡는다. 서비스 계정을 VM에 붙이려면 VM을 한 번 멈췄다 켜야 했다(약 1분).
+
+```bash
+gcloud services enable aiplatform.googleapis.com --project cuevy-app
+gcloud iam service-accounts create cuevy-runtime --project cuevy-app
+gcloud projects add-iam-policy-binding cuevy-app --member serviceAccount:cuevy-runtime@cuevy-app.iam.gserviceaccount.com --role roles/aiplatform.user --condition=None
+gcloud compute instances stop cuevy-1 --zone asia-northeast3-a
+gcloud compute instances set-service-account cuevy-1 --zone asia-northeast3-a --service-account cuevy-runtime@cuevy-app.iam.gserviceaccount.com --scopes cloud-platform
+gcloud compute instances start cuevy-1 --zone asia-northeast3-a
+```
+
 ## 1. 만들 것 (gcloud, 이 PC에서)
 
 | 무엇 | 이름 | 비용(대략, 크레딧에서 차감) |
