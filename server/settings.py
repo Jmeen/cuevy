@@ -24,8 +24,13 @@ DEV_TOKENS = dict(pair.split("=", 1) for pair in os.environ.get("CUEVY_DEV_TOKEN
 SESSION_COOKIE = "cuevy_session"
 SESSION_DAYS = 30
 
-# Models (02 8.1). The API key lives on the server only.
+# Models (02 8.1). The API key lives on the server only. With a Vertex project set, the
+# server's own calls (cards, judging, deck reading, briefs) go to Vertex AI in that project,
+# signed in as the machine's service account, so they are billed to its Cloud credits. The
+# browser's Live token can only come from the Gemini Developer API, so it keeps the key.
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+VERTEX_PROJECT = os.environ.get("CUEVY_VERTEX_PROJECT", "")
+VERTEX_LOCATION = os.environ.get("CUEVY_VERTEX_LOCATION", "global")
 LIVE_MODEL = "gemini-3.5-transcribe-live"
 TEXT_MODEL = "gemini-3.5-flash-lite"
 LIVE_SAMPLE_RATE = 24000          # what the existing relay sends Gemini (cloud/gemini_live.py)

@@ -93,3 +93,20 @@ def test_live_lists_only_meetings_listening_now(client, capsys):
         connection.execute("UPDATE meetings SET last_token = ? WHERE id = ?", (time.time(), meeting))
     cli.main(["live"])
     assert "진행 중 1" in capsys.readouterr().out
+
+
+def test_vertex_takes_the_server_calls_and_the_key_keeps_live_tokens(monkeypatch):
+    from google import genai
+
+    from server import llm
+    made = []
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: made.append(kwargs) or object())
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
+    monkeypatch.setattr(settings, "VERTEX_PROJECT", "cuevy-app")
+    monkeypatch.setattr(settings, "VERTEX_LOCATION", "global")
+    backend = llm.GeminiBackend()
+    backend._get()
+    backend._key()
+    assert made == [{"vertexai": True, "project": "cuevy-app", "location": "global"}, {"api_key": "key"}]
+    monkeypatch.setattr(settings, "VERTEX_PROJECT", "")
+    assert llm.GeminiBackend()._get() is not None and made[-1] == {"api_key": "key"}

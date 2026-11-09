@@ -8,15 +8,27 @@ THINKING_ROOM = 1024
 
 class GeminiBackend:
     def __init__(self):
-        self._client = None
+        self._key_client = None
+        self._vertex_client = None
 
-    def _get(self):
-        if self._client is None:
+    def _key(self):
+        """The Gemini Developer API with the key: Live tokens, and everything when no Vertex project is set."""
+        if self._key_client is None:
             if not settings.GEMINI_API_KEY:
                 raise RuntimeError("GEMINI_API_KEY is not set")
             from google import genai
-            self._client = genai.Client(api_key=settings.GEMINI_API_KEY)
-        return self._client
+            self._key_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        return self._key_client
+
+    def _get(self):
+        """The client for the server's own model calls."""
+        if not settings.VERTEX_PROJECT:
+            return self._key()
+        if self._vertex_client is None:
+            from google import genai
+            self._vertex_client = genai.Client(vertexai=True, project=settings.VERTEX_PROJECT,
+                                               location=settings.VERTEX_LOCATION)
+        return self._vertex_client
 
     @staticmethod
     def _config(max_tokens):
@@ -53,8 +65,8 @@ class GeminiBackend:
         return response.text or ""
 
     def live_token(self, config):
-        """An ephemeral token for the browser's Gemini Live connection (02 4.5)."""
-        client = self._get()
+        """An ephemeral token for the browser's Gemini Live connection (02 4.5). Developer API only."""
+        client = self._key()
         token = client.auth_tokens.create(config={**config, "http_options": {"api_version": "v1alpha"}})
         return token.name
 
